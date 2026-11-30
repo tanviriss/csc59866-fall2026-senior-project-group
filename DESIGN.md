@@ -3,15 +3,15 @@
 **Author:** Tanvir Islam  
 **Course:** CSC 59866  
 **Selected project and option:** A02 Fair scheduling for shared AI computing; Option 1  
-**Current assignment:** 3  
-**Friday commit deadline:** November 22, 2026, at 11:59 p.m. New York time  
-**Monday presentation:** November 23, 2026, at 6:30 p.m. New York time  
-**Last updated:** November 22, 2026  
+**Current assignment:** 4  
+**Commit deadline:** November 30, 2026, at 6:30 p.m. New York time  
+**Monday presentation:** November 30, 2026, at 6:30 p.m. New York time  
+**Last updated:** November 29, 2026  
 **Document status:** Revised
  
 ## Progress note
  
-This week I selected fair-share scheduling, designed the simulator's six parts, and ran a first feasibility experiment with a small SimPy prototype. Following the grading feedback, I made the burst workload repeatable (Chen's jobs are now listed), stated the strict-order, no-backfilling, no-pausing assumptions, wrote out the priority normalization, and replaced the C2 count check with a job-ID check. The experiment changed my design: in the burst workload, fair-share cut Ana's wait from 59.9 to 5.9 hours with no change in total completion time, but the "longest wait" target failed because Ben's last job waits behind his own batch. I now judge fairness by slowdown for users within their share and report the heavy user's cost separately. Fair-share passed this target in 11 of 11 uneven runs but only 2 of 10 balanced runs. Next I will define data records and test whether gap filling changes these results.
+No new feedback was received on Assignment 3, so the earlier responses in Section 12 still apply. This week I defined the simulator's data records, who owns each fact, and what is saved, and fixed the file formats left open in Section 5. I wrote pseudocode for the start-next-jobs operation with a normal and an interrupted sequence, and explained how one decision per instant keeps the 8-GPU limit when events overlap. I analyzed four adverse scenarios and two misuse cases and planned five tests with expected results. The most important choice is to save results only after a run finishes and passes its checks, so an interrupted run leaves nothing misleading and is recovered by an identical rerun. Still unresolved: the heavy user's extra delay has no limit, and gap filling is untested. Next I will build the CSV loader and results writer and run T3.
  
 ## 1 Problem research and scope
  
@@ -231,23 +231,168 @@ In the random workloads, each job's GPU count is chosen from {1, 2, 4} and its r
  
 **Repeated or overlapping calls:** When several events happen at the same instant (for example, two of Ben's jobs finishing at t = 6 h), the engine waits until all of them are processed and then calls the operation once, so it sees all 8 free GPUs. A job is removed from the queue before it starts, so it cannot start twice (C2).
  
-**Still being worked out:** the exact CSV file format, the result file layout, and behavior when a job fails partway.
+**File formats (the records are defined in Section 6):**
+ 
+| File | Columns | Example row |
+|---|---|---|
+| Workload CSV (input) | job_id, user, submit_h, gpus, run_h | `21,Ana,0.0833,1,0.5` |
+| Rejected CSV | row, job_id, reason | `24,24,asks for 10 GPUs; cluster has 8` |
+| Results CSV | run_id, job_id, user, submit_h, gpus, run_h, start_h, finish_h, wait_h, slowdown | `burst-fair-s0,21,Ana,0.0833,1,0.5,6.0,6.5,5.92,12.83` |
+| Decisions CSV | run_id, t_h, active_users, share, priorities, started_ids, free_after | `burst-fair-s0,6.0,Ana;Ben;Chen,0.333,Ana=1;Ben=0.125;Chen=1,21;22;23,3` |
+| Summary CSV | run_id, policy, workload, seed, total_completion_h, utilization, worst_light_slowdown, worst_heavy_slowdown, jain, c1_pass, c2_pass | `burst-fair-s0,fair,burst,0,63.00,0.977,12.83,10.50,0.735,true,true` |
+ 
+The operation's queue holds Job records, it reads and updates the User usage and Cluster records, and each call adds one Decision record.
+ 
+**Still being worked out:** behavior when a job fails partway, which is excluded for now.
  
 ## 6 Data structure design
  
-*Work to come in Assignment 4.*
+| Record or structure | Fields and example values | Relationships and rules | Persistence |
+|---|---|---|---|
+| Job | job_id 21 (integer > 0); user "Ana" (text); submit_h 0.0833 (≥ 0); gpus 1 (1 to 8); run_h 0.5 (> 0); start_h 6.0 (empty until started); finish_h 6.5 (empty until finished) | job_id is unique in a workload. Each job belongs to one user. start_h ≥ submit_h; finish_h = start_h + run_h; start_h and finish_h are set once | Input fields: workload CSV. start_h and finish_h: memory during the run, then results CSV |
+| Waiting queue | job IDs in arrival order: [3, 4, …, 20] at t = 6.0 h after the decision | Holds only accepted jobs that have arrived and not started; an ID appears at most once | Memory only |
+| Cluster | total_gpus 8; free_gpus 3 | 0 ≤ free_gpus ≤ 8, and free_gpus = 8 − GPUs of all running jobs | Memory only |
+| User usage | user "Ben"; decayed_gpu_h 44.07; last_update_h 6.0; running_gpus 0 | One record per user in the workload. All values ≥ 0; running_gpus = GPUs of that user's running jobs | Memory only |
+| Decision | t_h 6.0; active [Ana, Ben, Chen]; share 0.333; priority {Ana 1, Ben 0.125, Chen 1}; started [21, 22, 23]; free_after 3 | One per scheduler call. Every started ID was in the queue at that moment | decisions CSV |
+| Rejected job | row 24; job_id 24; reason "asks for 10 GPUs; cluster has 8" | One per rejected row. A rejected job never enters the queue | rejected CSV |
+| Run summary | run_id "burst-fair-s0"; policy fair; workload burst; seed 0; total_completion_h 63.00; utilization 0.977; worst_light_slowdown 12.83; worst_heavy_slowdown 10.50; jain 0.735; c1_pass true; c2_pass true | One per run. run_id = workload-policy-seed and is unique | summary CSV |
+ 
+**Ownership:**
+ 
+| Fact | Owner (only writer) |
+|---|---|
+| Job definitions (job_id, user, submit_h, gpus, run_h) | Job loader; read-only after loading. The workload CSV is the authoritative source |
+| start_h, queue membership | Scheduler |
+| finish_h | Event engine's finish handler |
+| free_gpus | Scheduler (takes GPUs) and finish handler (returns GPUs); nothing else |
+| Usage records | Usage tracker, called by the scheduler on start and by the finish handler on finish |
+| Decisions, results, summary | Results recorder. The saved results files are the authoritative record of a run |
+ 
+**Invalid combinations:**
+ 
+- *Prevented at load:* GPUs outside 1 to 8, run time ≤ 0, negative submit time, a missing field, or a repeated job_id. The row is rejected with a reason.
+- *Prevented by the operation:* a job is started only after checking gpus ≤ free_gpus, and it is removed from the queue before it starts, so it cannot start twice.
+- *Detected:* after every event, the recorder checks 0 ≤ free_gpus ≤ 8 and free_gpus + running GPUs = 8 (C1). At the end, it checks that the finished job-ID set equals the accepted set, that each ID finished exactly once, and that no start is before its submission (C2). If any check fails, the run stops and no results are saved.
+**Retention and deletion:** Workload and results files are kept as the evidence for the comparison. Each run writes new files named by its run_id and refuses to overwrite an existing one. Deleting a results file removes only that run's evidence; it can be regenerated from the workload and seed. The workloads contain no personal data.
  
 ## 7 Algorithm design and execution
  
-*Work to come in Assignment 4.*
+```text
+ALGORITHM START_NEXT_JOBS(t, policy)
+    # Called once per instant, after every arrival and finish at time t
+    IF policy NOT IN {"fifo", "fair"}: STOP RUN with "unknown policy"
+    started ← empty list
+    WHILE queue is not empty:
+        IF policy = "fifo":
+            job ← queued job with the smallest (submit_h, job_id)
+        ELSE:
+            active ← users with a queued job or running_gpus > 0
+            S ← 1 / size(active)
+            FOR each user u in active: d[u] ← DECAYED_USAGE(u, t)
+            total ← sum of d[u] over active
+            FOR each user u in active:
+                U ← d[u] / total IF total > 0 ELSE 0
+                F[u] ← 2 ^ (−U / S)
+            job ← queued job with the largest F[job.user],
+                  then the smallest submit_h, then the smallest job_id
+        IF job.gpus > cluster.free_gpus:
+            BREAK                       # strict order: the chosen job waits; nothing jumps ahead
+        # Protected step: no other event runs between these lines
+        remove job.job_id from queue
+        cluster.free_gpus ← cluster.free_gpus − job.gpus
+        IF cluster.free_gpus < 0: STOP RUN with "C1 violated"
+        job.start_h ← t
+        DECAYED_USAGE(job.user, t); usage[job.user].running_gpus += job.gpus
+        SCHEDULE FINISH(job) at t + job.run_h
+        append job.job_id to started
+    RECORD decision (t, active, S, F, started, cluster.free_gpus)
+    RETURN started
+ 
+ALGORITHM ARRIVE(job)               # at t = job.submit_h
+    add job.job_id to queue
+    REQUEST_DECISION(t)
+ 
+ALGORITHM FINISH(job)               # at t = job.start_h + job.run_h
+    cluster.free_gpus ← cluster.free_gpus + job.gpus
+    DECAYED_USAGE(job.user, t); usage[job.user].running_gpus −= job.gpus
+    job.finish_h ← t
+    REQUEST_DECISION(t)
+ 
+ALGORITHM REQUEST_DECISION(t)
+    IF no decision is pending:
+        pending ← true
+        SCHEDULE after all other events already at time t:
+            pending ← false
+            START_NEXT_JOBS(t, policy)
+ 
+ALGORITHM DECAYED_USAGE(u, t)
+    k ← 0.5 ^ ((t − usage[u].last_update_h) / 24)
+    usage[u].decayed_gpu_h ← usage[u].decayed_gpu_h × k
+                             + usage[u].running_gpus × (24 / ln 2) × (1 − k)
+    usage[u].last_update_h ← t
+    RETURN usage[u].decayed_gpu_h
+```
+ 
+The protected step works because the simulator runs one event at a time in one thread, and START_NEXT_JOBS never pauses to wait. Once the scheduler checks that a job fits, no finish or arrival can run until it has taken the GPUs and removed the job from the queue.
+ 
+**Normal sequence:**
+ 
+![Sequence at t = 6.0 hours. The event engine returns 8 GPUs from Ben's jobs 1 and 2 and records their finish, then calls the scheduler once. The scheduler reads usage (Ana 0, Ben 44.07, Chen 0), computes priorities Ana 1, Chen 1, Ben 0.125, and takes GPUs for Ana's job 21 and Chen's jobs 22 and 23, leaving 3 free. Ben's job 3 needs 4, so the scheduler stops, updates usage, records start times, and schedules finishes at 6.5 and 9.0 hours.](sequence_normal.png)
+ 
+**Figure 3.** One decision in the burst workload under fair-share.
+ 
+1. At t = 6.0 h, Ben's jobs 1 and 2 finish. The finish handler returns 8 GPUs, sets Ben's running GPUs to 0, and records both finish times.
+2. After both finishes are processed, the engine calls START_NEXT_JOBS once.
+3. Usage is Ana 0, Ben 44.07, Chen 0, so F is Ana 1, Chen 1, Ben 0.125.
+4. Ana's job 21 starts (free 7), then Chen's jobs 22 and 23 (free 5, then 3).
+5. Ben's job 3 needs 4 GPUs with 3 free, so it waits. Caller-visible outcome: jobs 21 to 23 have start_h 6.0; job 3 starts at 6.5 h when Ana's job returns 1 GPU.
+**Interrupted sequence:** The burst fair-share run is stopped at simulated t = 30 h (the process is killed, the laptop closes, or a check fails).
+ 
+| Item | What happens |
+|---|---|
+| Failure point | t = 30 h, between decisions; Ben's jobs 1 to 8, Ana's job 21, and Chen's jobs 22 and 23 have finished |
+| Surviving state | The workload CSV, unchanged. No results file for burst-fair-s0, because results are written to a temporary file and renamed only after the run finishes and passes C1 and C2. A leftover .tmp file may remain |
+| Lost state | Queue, cluster, usage records, and job times, which were in memory only |
+| Caller observes | An error message, or no output, and no results file for that run_id |
+| Recovery | Delete any leftover .tmp file and rerun with the same workload, policy, and seed |
+| Verification | The rerun's results file is byte-identical to an uninterrupted run's (same SHA-256), because the simulation uses no clock time or unseeded randomness |
+ 
+**Overlapping activity:** In the burst workload, two of Ben's jobs finish at exactly 6.0 h. If the scheduler ran after only the first finish, it would see 4 free GPUs instead of 8 and could choose differently depending on event order. REQUEST_DECISION prevents this: the pending flag merges every request at one instant into a single decision that runs after all of that instant's events. If START_NEXT_JOBS were called twice at the same t anyway, the second call would see the started jobs already gone from the queue and free_gpus already reduced, so it could not start a job twice (C2) or exceed 8 GPUs (C1). In the C1 fixture, jobs 2 and 3 (4 GPUs each) become ready together with 4 free; the first chosen takes all 4, and the second fails the fit check and waits.
+ 
+**Resource estimate:** Each decision scans the queue and the active users. Experiment 1 (43 runs of up to 40 jobs) took 0.11 seconds on a laptop, so this does not affect the choice for the planned workloads. For the full public trace (117,325 jobs), the scan would need to be replaced by one queue per user.
  
 ## 8 Failures and security
  
-*Work to come in Assignment 4.*
+| Scenario | State that may survive | Expected behavior | Planned check |
+|---|---|---|---|
+| Invalid workload rows: 10 GPUs, negative run time, a repeated job_id, or a missing field | Workload file unchanged; rejected CSV lists each bad row | Bad rows are rejected with a reason before the run; valid jobs run normally; the caller sees how many were accepted and rejected | T4 |
+| Run interrupted partway (process killed or laptop closed) | Workload file; possibly a leftover .tmp file; no results file for that run | The caller sees an error or no results; a rerun with the same inputs gives identical results | T3 (selected) |
+| Heavy user's job delayed for a long time because light users keep arriving | The job stays in the queue; decision records show it was not chosen | All jobs still finish once arrivals stop; the report shows Ben's longest wait and worst slowdown; no limit yet | T5 |
+| A C1 or C2 check fails because of a code bug | No results file is saved | The run stops with an error naming the failed check and the job IDs involved; the code is fixed and the run repeated | T2 |
+ 
+**Selected adverse case for the prototype:** the interrupted run. The comparison depends on reruns being identical, and a half-finished run must never leave partial results that could be mistaken for a complete one. It will be demonstrated by adding a `--stop-at-hours 30` option that stops the burst fair-share run at simulated 30 hours, showing that no results file exists, then rerunning and showing that the results match an uninterrupted run byte for byte.
+ 
+**Excluded conditions and consequences:** GPU hardware failures, jobs that crash partway, network loss, and run times that differ from the stated ones are not modeled. Results therefore describe an ideal cluster; real waits would be longer, and failed jobs would add usage without useful work.
+ 
+| Possible misuse and affected asset | Response | Remaining limitation and check |
+|---|---|---|
+| A user submits under two names (Ben and Ben2) to get two shares. Affects the fairness of shares | Shares follow user names in the workload, so this succeeds in the simulation; the summary lists each name's demand so the split is visible | A real cluster would tie shares to accounts. Check: rerun the burst workload with Ben's jobs split across two names and compare Ana's slowdown |
+| Choosing only the seeds or workloads where fair-share looks good, or editing results files. Affects the integrity of the comparison | The three workloads and seeds 1 to 10 are fixed in Section 1; every summary records the workload, policy, seed, and code version; every result can be regenerated | Files can still be edited by hand. Check: regenerate from the workload and seed and compare SHA-256 |
  
 ## 9 Implementation and feasibility
  
-**Minimal path:** Load the burst workload → run strict FIFO → print Ana's wait. Then run the same jobs under fair-share and print both results side by side. This is the smallest run that shows the problem and the effect of the chosen policy.
+**Minimal path:**
+ 
+| Step | What | Depends on | Status |
+|---|---|---|---|
+| 1 | Job loader reads the workload CSV, rejects invalid and repeated rows, and writes the rejected CSV | Nothing | Planned (generated workloads already implemented) |
+| 2 | Event engine, scheduler (FIFO and fair-share), usage tracker, cluster | 1 | Implemented in the prototype |
+| 3 | C1 check after every event; C2 check by job-ID sets | 2 | Implemented |
+| 4 | Results writer: results, decisions, and summary CSV through a temporary file and rename; refuses to overwrite | 2, 3 | Planned |
+| 5 | `--stop-at-hours` option for the interrupted-run demonstration | 4 | Planned |
+| 6 | Tests T1 to T5, README.md, and a CI check | 1 to 5 | Planned |
+ 
+The smallest useful end-to-end run is steps 1 to 4 on the burst workload: load the CSV, run FIFO and fair-share, and write both summaries.
  
 **Feasibility experiment 1:**
  
@@ -268,23 +413,55 @@ C1 and C2 passed in every run, and repeat runs gave identical results for both p
  
 | Part | Status |
 |---|---|
-| Job loader (generated workloads; CSV reading) | Generated workloads implemented; CSV reading deferred |
+| Job loader | Generated workloads implemented; CSV reading and rejected CSV planned |
 | Event engine | Reused (SimPy 4.1.2) |
 | Scheduler, FIFO and fair-share | Implemented as a prototype |
 | Usage tracker | Implemented |
 | Simulated cluster | Simulated |
-| Results recorder and C1/C2 checks | Implemented |
-| Charts, gap filling, GPU cap | Deferred |
+| C1 and C2 checks | Implemented |
+| Results, decisions, and summary files | Planned |
+| Interruption option, charts, gap filling, GPU cap | Deferred |
  
 **Run instructions and CI:** Run `python3 gpu_sched.py experiment1_results.txt`, then `python3 summary.py experiment1_light_vs_heavy.txt` (requires `pip install simpy`).
  
 ## 10 Testing and verification
  
-*Work to come in Assignments 4–6.*
+| Test and requirement | Setup and procedure | Expected result | Status and evidence |
+|---|---|---|---|
+| T1 normal operation (F2, F3, F4, Q1) | Burst workload CSV (23 jobs); run FIFO and fair-share with seed 0; read both summaries | FIFO: Ana waits 59.92 h, Chen 59.00 h, total completion 63.00 h, utilization 97.7%. Fair-share: Ana 5.92 h, Chen 5.00 h, Ben's job 3 starts at 6.50 h, total completion 63.00 h, worst light slowdown 12.83 (−89%) | Planned. The same values were observed in the experiment 1 prototype |
+| T2 correctness rule (C1, C2) | (a) Job 1: Ben, 4 GPUs, submitted 0 h, runs 1 h. Jobs 2 (Ana) and 3 (Chen): 4 GPUs each, submitted 0.5 h, run 1 h. Run both policies. (b) Give the C2 checker accepted IDs {1, 2, 3} and finishes {1, 2, 2} | (a) Under both policies, at most 8 GPUs in use; job 2 starts at 0.5 h and job 3 waits until 1.0 h; free + running GPUs = 8 after every event. (b) C2 fails and names job 3 as missing and job 2 as repeated | Planned. (a) was observed in experiment 1 |
+| T3 adverse: interrupted run (selected) | Run burst fair-share with `--stop-at-hours 30`; then run it twice without the option and compare the SHA-256 of the two results files | The first run exits with "run stopped at t = 30.00 h" and leaves no burst-fair-s0 results file; the workload file is unchanged; the two normal runs produce byte-identical results files | Planned |
+| T4 adverse: invalid input (F1) | Burst CSV plus: job 24 with 10 GPUs, job 25 with run_h −1, a second row with job_id 21, and a row missing gpus | 23 jobs accepted; 4 rejected with reasons "asks for 10 GPUs; cluster has 8", "run time must be positive", "duplicate job_id 21", and "missing field gpus"; results equal T1 | Planned |
+| T5 adverse: heavy user delayed | Ben: 10 jobs, 4 GPUs, 6 h, at 0 h. Ana: one 1-GPU, 1-hour job every 30 minutes from 0.5 h to 48 h | All jobs finish under both policies. Ana's worst slowdown is lower under fair-share than FIFO; Ben's longest wait is longer under fair-share than FIFO | Planned |
+ 
+**Baseline and comparison question:** The baseline is strict FIFO on the same workload, with the same seed and no gap filling or pausing. Question: does fair-share cut the worst light-user slowdown by at least 50% with at most 10% more total completion time?
+ 
+**Workload and environment:** Burst (23 jobs), balanced (30 jobs per seed), and one heavy user (40 jobs per seed), with seeds 1 to 10, plus the T2, T4, and T5 files. Python 3.13 and SimPy 4.1.2 on a laptop. Each run is a fresh process, so no state carries over between runs.
+ 
+**Measurements:** Waits and total completion time in hours, to two decimals. Slowdown has no unit. Utilization in percent = busy GPU-hours ÷ (8 × total completion time). Results are reported per user and for light and heavy users (light: demand at most 1/n of the total). Rejected jobs are counted separately and never included in waits. A run that fails C1 or C2, or is interrupted, counts as failed and produces no metrics.
+ 
+**Actual results:** Only experiment 1 has run (Section 9). Tests T1 to T5 have not been run.
+ 
+**Limits and next test:** The workloads are generated, run times are known in advance, and there is no gap filling. Next: build the results writer and run T3 and T4.
  
 ## 11 Operation maintenance and future work
  
-*Work to come in Assignments 4–6.*
+**Startup and diagnosis:** Run the simulator with a workload, policy, and seed. A problem shows up as an error naming the failed check, a rejected-rows count larger than expected, or a missing summary file.
+ 
+**Recovery:** Delete any leftover .tmp file and rerun with the same workload, policy, and seed; compare SHA-256 with an earlier run.
+ 
+**One future change (draft): adding gap filling.** Scheduler: continue to a smaller job that fits instead of stopping. Interface: a new policy option. Data: decision records list skipped job IDs. Tests: a new C1 test where a small job fills a gap, and new T1 expectations.
+ 
+| Risk | Early sign | Response or fallback |
+|---|---|---|
+| Results depend on generated workloads | A sample of the public trace shows a different light/heavy pattern | Add the trace sample as a fourth workload and report both |
+| The queue scan is too slow for the trace | A run over 10,000 jobs takes minutes | Keep one queue per user |
+| Fair-share's cost to heavy users is too high | Ben's worst slowdown more than doubles | Add a cost limit to Q1, or test a cap or aging rule |
+| A SimPy update changes results | T1 results differ after an upgrade | Pin SimPy 4.1.2 and rerun T1 after any upgrade |
+ 
+**Maintenance:** Keep each workload file and seed with its results. Rerun T1 to T4 after every code change. Record any change to the priority formula or measures in Section 12.
+ 
+**Update and rollback, responsible design, and Semester II milestones:** *Work to come.*
  
 ## 12 Revision history and references
  
@@ -293,6 +470,7 @@ C1 and C2 passed in every run, and repeat runs gave identical results for both p
 | November 6, 2026 | First version: Section 1 | Assignment 1 |
 | November 15, 2026 | Added fair-use rules, measures, success target, and workloads; wrote Section 2; drafted Section 3 | Feedback asked how "fair" is decided and how load is distributed |
 | November 22, 2026 | Selected fair-share; changed the fairness measure; added architecture, interface, and experiment | Grading feedback on Assignments 1 and 2, and experiment 1 |
+| November 29, 2026 | Added data records, file formats, pseudocode, sequences, failure and misuse cases, test plan, and risks | Assignment 4; no new feedback on Assignment 3 |
  
 **Feedback response record:**
  
@@ -308,12 +486,13 @@ C1 and C2 passed in every run, and repeat runs gave identical results for both p
 | Semester II should keep the same narrow question | Same workloads, seeds, metrics, and target; only one policy added | Section 1 |
 | Confirm the trace fields before using it | Checked: see open questions | Section 12 |
 | Presentation: show components and trace one arrival through the priority decision | Architecture, component table, and worked t = 6 h decision | Sections 4 and 5 |
+| Assignment 3: no feedback received | No change needed; earlier responses above still apply | — |
  
 **Unresolved:** no real-cluster data yet; fair-share's heavy-user cost has no limit; gap filling and the GPU cap are untested.
  
 | Open question | Why it matters | Next action |
 |---|---|---|
-| Does gap filling (backfilling) change the result for either policy? | Real schedulers often fill gaps; my results assume they do not | Add gap filling to both policies and rerun the same seeds |
+| Does gap filling (backfilling) change the result for either policy? | Real schedulers often fill gaps; my results assume they do not | Add gap filling to both policies and rerun the same seeds (future change in Section 11) |
 | Should the heavy user's extra delay have a limit? | Ben's worst slowdown rose from 59 to 90 in one run | Ask reviewers on Monday; consider a cost limit in Q1 |
 | Can I use the public trace? | Generated jobs may not match real use | The [Philly trace README](https://github.com/msr-fiddle/philly-traces) lists `submitted_time`, `user`, and attempts with start time, end time, and GPU list, so the fields fit. Next: download a sample (the full set is 6.6 GB) and convert it |
  
