@@ -1,17 +1,17 @@
 # **Trustworthy Drift Status for Terraform Projects**
 
-**Author:** Benny Wen  
+**Author:** Benny Wen
  **Course:** CSC 59866  
  **Selected project and option:** NSF project 06, "SHF: Small: Towards a Unified Approach for DevOps Configuration Drift Detection" (NSF award 2537321\)  
- **Current assignment:** 3  
- **Friday commit deadline:** November 20, 2026, at 11:59 p.m. New York time  
- **Monday presentation:** November 23, 2026, at 6:30 p.m. New York time  
- **Last updated:** November 20, 2026  
+ **Current assignment:** 4  
+ **Friday commit deadline:** November 27, 2026, at 11:59 p.m. New York time (extended to November 30, 2026, at 6:30 p.m. New York time)
+ **Monday presentation:** November 30, 2026, at 6:30 p.m. New York time (class canceled)
+ **Last updated:** November 30, 2026  
  **Document status:** Proposed
 
 # Progress note
 
-This is the third version of my design document. I chose Approach C, the checked wrapper, and wrote two decision records in Section 3. Section 4 has the context and architecture views, and Section 5 defines run_drift_check and links it to its requirements. Section 9 has the smallest build path and two experiments. E1 tested timeouts and saved history. E2 showed that a refresh only plan returns exit code 2 when a resource is deleted outside Terraform. I also answered feedback from Assignments 1 and 2. I clarified what the tool compares, added the first run with no history, and said that two matching checks do not prove freshness. The main open issue is that I still have no evidence of how often small teams see failed or old readings.
+This is the fourth version of my design document. Section 6 defines one saved record, a check, in a SQLite table with rules the table enforces. Section 7 has the pseudocode, a normal sequence, two interrupted sequences, and the reason the tool cannot say in sync after a failure. Section 8 has six failure cases and three misuse cases. Section 10 has eight planned tests with expected results written first, and a baseline. Feedback changes. Q1 now only tests the sequence rules, a stale value test (T5) is specified, and the interface details in Section 5.3 are settled. Nothing new was built or measured, so every test is planned. I didn't incorporate assignment 3's feedback into this assignment because feedback was not given at the time of the commit.
 
 # Contents
 
@@ -166,7 +166,7 @@ An ordinary case and some unsuccessful cases, using the fake Terraform. Results 
 
 ## 2.6 Not yet specified
 
-These values are all proposed. They are the limit of 3 failed checks in a row, the limit of 6 checks in total, the time limit of 120 seconds for one check, the age limit of 24 hours, and the 100 randomized runs. I will adjust them after I test on a small project.
+These values are all proposed. They are the limit of 3 failed checks in a row, the limit of 6 checks in total, the time limit of 120 seconds for one check, the age limit of 24 hours, the 100 randomized runs, the 200 character limit on the saved error line, and the 10 timing runs in Section 10.5. I will adjust them after I test on a small project.
 
 # 3 Alternatives and selected solution
 
@@ -335,10 +335,10 @@ flowchart LR
 This traces one run of `driftcheck PROJECT_DIR` where the fake Terraform returns 0 and then 0 (the ordinary case in Section 2.2). The numbers match Figure 2.
 
 1. The CLI reads the arguments and asks the status engine to run a drift check.
-2. The status engine asks the check runner for one check.
+2. The status engine asks the check runner for one check. Before this, at the start of the run, it read the last good check from the history store (this read is part of arrow 5 in Figure 2).
 3. The check runner starts Terraform with the refresh-only plan, the detailed exit code option, and prompts turned off, and waits up to 120 seconds.
 4. Terraform returns exit code 0. The runner gives the exit code and time back to the status engine.
-5. The status engine asks the history store to save the check, then runs a second check the same way, because one 0 is not enough. Both checks return 0, so the engine decides in sync. It reads the last good check from the history store for the report.
+5. The status engine asks the history store to save the check, then runs a second check the same way, because one 0 is not enough. Both checks return 0, so the engine decides in sync. The last good check for the report is the second check of this run.
 6. The CLI prints the status word and the report and exits with code 0.
 
 # 5 Component design and interfaces
@@ -372,7 +372,7 @@ In the code, the CLI calls `run_drift_check(project_dir, history_file, terraform
 | --history FILE | The SQLite file that saves checks. It is created if it does not exist. It must be possible to open and write it | `.driftcheck/history.db` inside PROJECT_DIR (proposed) |
 | --terraform PROGRAM | The program to run as Terraform. Tests point this at the fake Terraform | `terraform` |
 
-**Output.** The tool prints four lines and sets its own exit code. The tool's exit codes are separate from Terraform's exit codes.
+**Output.** The tool prints four lines, or five when --terraform is not the default, and sets its own exit code. The tool's exit codes are separate from Terraform's exit codes.
 
 ```text
 Status: <in sync | drifted | unknown>
@@ -393,11 +393,12 @@ For in sync, the reason also says that two matching checks do not prove the read
 | drifted | A good check ended with exit code 2 | 10 | Every check of the run | Look at the real servers and the files |
 | unknown, failures | 3 failed checks in a row, or 6 checks in total without two 0 results in a row | 20 | Every check, with failures marked | Read the reason, then fix Terraform or the connection and run again |
 | unknown, disagreement | A 0 was followed by a 2 | 20 | Every check of the run | Run again. Do not trust either result alone |
-| usage error | PROJECT_DIR is missing or not a folder, or the history file cannot be opened | 64 | Nothing, no check was run | Correct the arguments |
+| unknown, history not saved | A check could not be saved. The tool stops at once | 20 | Every check saved before the failed save | Fix the history file problem, then run again |
+| usage error | PROJECT_DIR is missing or not a folder, or the history file cannot be opened or has the wrong table version | 64 | Nothing, no check was run | Correct the arguments |
 
-A check that runs longer than 120 seconds counts as failed, and Python's documentation says that when `subprocess.run` hits its timeout, the child process is killed and waited for (Python subprocess). A Terraform that cannot start counts as a failed check too.
+A check that runs longer than 120 seconds counts as failed, and Python's documentation says that when `subprocess.run` hits its timeout, the child process is killed and waited for (Python subprocess). A Terraform that cannot start counts as a failed check too. If checks failed before a result was reached, the reason line says how many failed. For unknown after failures, it names the reason of the last failure, which is timeout, Terraform could not be started, Terraform reported an error, or an unexpected exit code. When --terraform is not the default `terraform`, the report adds a fifth line, `Terraform program: <PROGRAM> (not the default)`.
 
-**Concrete examples.** The values below are examples that show the format. They are not measured results.
+**Concrete examples.** The values below are examples that show the format. They are not measured results. Examples 2, 3, and 5 leave out the program line to save space. The tool would print it there too if --terraform were not the default.
 
 Example 1, ordinary case. The fake Terraform returns 0 then 0.
 
@@ -407,6 +408,7 @@ Status: in sync
 Reason: Two checks in a row agreed. This does not prove the readings were fresh.
 Checks run: 2
 Last good check: 2026-11-20 15:00:03 UTC (just now), no changes against the saved state
+Terraform program: ./fake_terraform (not the default)
 ```
 
 The tool exits with 0. The history file gains these two records.
@@ -431,7 +433,7 @@ Example 3, failure with an old saved check. The history file has a good check fr
 
 ```text
 Status: unknown
-Reason: Terraform failed 3 times in a row.
+Reason: Terraform failed 3 times in a row. Last failure: Terraform reported an error.
 Checks run: 3
 Last good check: 2026-11-19 09:00:00 UTC (30 hours ago, too old to trust), no changes against the saved state
 ```
@@ -451,7 +453,7 @@ Example 5, first run with no history. The history file is empty, and the fake Te
 
 ```text
 Status: unknown
-Reason: Terraform failed 3 times in a row.
+Reason: Terraform failed 3 times in a row. Last failure: Terraform reported an error.
 Checks run: 3
 Last good check: none
 ```
@@ -460,44 +462,395 @@ The tool exits with 20, and the three failed checks are saved.
 
 **Link to requirements.** run_drift_check carries out F1 (the check runner), F2 (one status word), F3 and F4 (the status engine's retry and confirm rules), F5 (the history store and the age line), C1 (in sync only after two 0 results), C3 (the freshness note), and C2 (only the refresh-only plan is ever run). The acceptance checks in Section 2.1 apply to it directly.
 
-## 5.3 Details still being worked out
+## 5.3 Interface details settled in Assignment 4
 
-- **History records.** I listed the fields I expect (check number, start time, exit code, result, and a failure reason). The exact columns, types, and how a failure is marked are Assignment 4 work.
-- **Timeouts and leftovers.** The Python documentation says the child process is killed on a timeout, but I do not know whether Terraform leaves a state lock behind when it is killed, or whether processes that Terraform itself starts keep running. Experiment E1 in Section 9 only tested a simple child process.
-- **A failed save.** If the history store cannot save a check in the middle of a run, I propose that the tool reports unknown with the reason that it could not save. I have not decided this firmly.
-- **Reasons for failure.** The report does not yet tell "Terraform is not set up" apart from other failures. Both would show as failed checks.
-- **Limits.** I have not decided whether the limits should become command line options.
-- **Two runs at once.** Two runs sharing one history file are not handled, because A4 assumes one run at a time.
-- **Drift exit code.** E2 showed exit code 2 for a deleted local file. Other kinds of drift, such as a changed setting, are not tested yet, and this interface depends on them also giving exit code 2.
+In Assignment 3 this section was a list of open details. This table shows what I decided. Section 7.1 has the matching pseudocode.
+
+| Detail | Decision | Reason | Status |
+|---|---|---|---|
+| History records | One table, `checks`, with the fields and rules in Section 6.2 | F5 needs the time and result of every check, and the rows must not contradict themselves | Decided |
+| A failed save | Stop at once. Report unknown with the reason "could not save the history" and tool exit code 20 | F5 says every check is saved. A run that cannot be recorded cannot be explained later | Decided |
+| Reasons for failure | Four reasons are saved and shown: timeout, not_started, terraform_error, and unexpected_exit | The engineer can tell "Terraform is not set up" from "Terraform reported an error" | Decided |
+| Limits | They stay fixed values in the command line tool. `run_drift_check` takes optional values so tests can use short limits | Fewer options to explain and test. Command line options can come later | Decided |
+| Two runs at once | Each run has a random run_id and counts only its own checks. A locked history file is a failed save | Keeps C1 true for each run. Still not a supported case (A4, Section 7.4) | Decided for C1. Overlap is a known limit |
+| How Terraform is started | The child process gets PROJECT_DIR as its working folder, uses the three options, and is started without a shell | A folder name with spaces or symbols is not read as extra commands | Decided |
+| When the last good check is read | At the start of the run, before any new check | The report never depends on reading the file again after the checks | Decided |
+| Which program ran | The program is saved in every check row. The report adds a line when it is not the default | A fake Terraform must not pass as a real one without a sign (M1) | Decided |
+| Timeouts and leftovers | Not decided. The tool treats a timeout as a failed check and never stops other processes or unlocks anything | I do not know if a killed Terraform leaves a lock or a running process. E1 tested only a simple child process | Open. Test in Assignment 5 |
+| Drift exit code | Not decided. The interface depends on other kinds of drift also giving exit code 2 | E2 showed it only for a deleted local file | Open. T6 part d |
 
 # 6 Data structure design
 
+This section says what the tool saves and what each saved item means. The tool saves one kind of record, called a check record, in one SQLite table. Everything else is either held in memory during a run or belongs to Terraform. Check records support F1 (the time and exit code of every check), F5 (the last good check and its age), and C1 (the rows show exactly which results a run used). I think of `history.db` as a logbook in a kitchen. Each check is one line in the book, written right after the look at the stove. Labels in this section are the same as before. Documented means a source says it, Observed means I saw it, Assumed means I am relying on it, and By design means I chose it and have not built it.
 
+## 6.1 What exists and who owns it
+
+| Item | What it means | Where it lives | Survives a restart? | Owner |
+|---|---|---|---|---|
+| Check record | One run of Terraform's refresh-only plan and what came back | The table `checks` in `history.db` | Yes, once committed | driftcheck (the history store) |
+| Run | One use of the command, from the start to the printed status. It has no record of its own. Every check of the run carries the same run_id | Only as the run_id on saved check records | Only through those records | driftcheck (the status engine) |
+| Run state | The results so far in this run, the count of failed checks in a row, and whether the last check was a 0 | Memory of the status engine | No. It is lost if the process stops | driftcheck (the status engine) |
+| Prior good check | The newest good check for this project that was saved before this run started. A good check is a check that ended with exit code 0 or 2 | Read from `history.db` at the start of the run and held in memory | Yes, because it is a saved check record | driftcheck (the history store) |
+| Terraform state file | Terraform's own record of the resources it manages | Terraform's folder | Yes | Terraform. driftcheck never reads or writes it (C2) |
+| Command log of the fake Terraform | The commands the fake received, for tests | A file next to the fake | Tests only | The test setup |
+
+I do not save the final status. A run's status can be worked out again from its saved checks with the rules in Section 7. Not saving it means the tool writes once per check and never writes a second time at the end, which could fail on its own.
+
+## 6.2 The check record
+
+A check record is one row in the table `checks`. It describes one run of Terraform's refresh-only plan. This is the table definition. It is a design draft, I have not built the tool yet.
+
+```sql
+CREATE TABLE checks (
+  check_id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id            TEXT    NOT NULL CHECK (length(run_id) > 0),
+  seq               INTEGER NOT NULL CHECK (seq BETWEEN 1 AND 6),
+  project_dir       TEXT    NOT NULL,
+  terraform_program TEXT    NOT NULL,
+  started_at        TEXT    NOT NULL,
+  duration_ms       INTEGER NOT NULL CHECK (duration_ms >= 0),
+  exit_code         INTEGER,
+  result            TEXT    NOT NULL
+                    CHECK (result IN ('no_changes', 'changes_present', 'failed')),
+  failure_reason    TEXT
+                    CHECK (failure_reason IN
+                      ('timeout', 'not_started', 'terraform_error', 'unexpected_exit')),
+  detail            TEXT    CHECK (length(detail) <= 200),
+  UNIQUE (run_id, seq),
+  CHECK (
+    (result = 'no_changes'      AND exit_code IS 0 AND failure_reason IS NULL)
+    OR (result = 'changes_present' AND exit_code IS 2 AND failure_reason IS NULL)
+    OR (result = 'failed' AND failure_reason IS NOT NULL AND (
+         (failure_reason IN ('timeout', 'not_started') AND exit_code IS NULL)
+         OR (failure_reason = 'terraform_error' AND exit_code IS 1)
+         OR (failure_reason = 'unexpected_exit'
+             AND exit_code IS NOT NULL AND exit_code NOT IN (0, 1, 2))))
+  )
+);
+-- the table version is stored with: PRAGMA user_version = 1;
+```
+
+The `IS` word in the rules is on purpose. In SQL, a plain `=` against an empty value gives neither true nor false, and a rule that gives neither lets the row in. Test T7 will check that the table refuses rows that contradict themselves, such as exit code 0 with result failed.
+
+| Field | Meaning | Type and allowed values | Example |
+|---|---|---|---|
+| check_id | A number SQLite gives in the order checks are saved. It is never reused | Whole number that goes up (integer) | 3 |
+| run_id | Groups the checks of one run. It is a random text made at the start of the run | Text that is not empty (text) | `7c2e` (shortened here) |
+| seq | The position of the check inside its run | Whole number, 1 to 6 | 2 |
+| project_dir | The full path of the project folder that was checked | Text | `/Users/me/demo` |
+| terraform_program | The program that was run | Text | `terraform` |
+| started_at | When the check started, in UTC | Text in the form `2026-11-20T15:02:01Z` | `2026-11-20T15:02:01Z` |
+| duration_ms | How long the check took, in milliseconds | Whole number, 0 or more | 2013 |
+| exit_code | The exit code. It is empty when there is no exit code, because the check timed out or the program never started | Whole number or empty (integer) | 0 |
+| result | What the check means. no_changes is exit code 0, changes_present is exit code 2, and failed is anything else | Text: no_changes, changes_present, or failed | no_changes |
+| failure_reason | Why a check failed. It is empty unless the result is failed | Text or empty: timeout, not_started, terraform_error (exit code 1), or unexpected_exit (any other code) | timeout |
+| detail | The first line of Terraform's error output, cut to 200 characters. It is empty when there is none | Text up to 200 characters | (the first line of the error) |
+
+A **good check** means a check whose result is no_changes or changes_present. This one definition is used in Section 2, in the code, and in the query for the last good check.
+
+**Sample records.** These rows are made up to show the format. They are not results from a running tool. I left out the columns project_dir, terraform_program, and duration_ms.
+
+| check_id | run_id | seq | started_at | exit_code | result | failure_reason |
+|---|---|---|---|---|---|---|
+| 1 | a1f3 | 1 | 2026-11-19T09:00:00Z | 0 | no_changes | |
+| 2 | a1f3 | 2 | 2026-11-19T09:00:04Z | 0 | no_changes | |
+| 3 | 7c2e | 1 | 2026-11-20T15:00:00Z | | failed | timeout |
+| 4 | 7c2e | 2 | 2026-11-20T15:02:01Z | 0 | no_changes | |
+| 5 | 7c2e | 3 | 2026-11-20T15:02:05Z | 0 | no_changes | |
+| 6 | d90b | 1 | 2026-11-20T15:10:00Z | 2 | changes_present | |
+
+Run `a1f3` is the ordinary case from Section 2.2 (0 then 0). Run `7c2e` is the case I will demonstrate in Section 8. The first check timed out, then two checks returned 0, so the run ended in sync with three checks. Run `d90b` found drift on its first check. If I started a new run on this project now, the prior good check would be row 6.
+
+## 6.3 Relationships and rules
+
+- One run has 1 to 6 check records. Each check record belongs to exactly one run.
+- One project folder can have many check records across many runs. The last good check is looked up by project_dir, so one history file can hold more than one project without mixing them.
+- check_id shows the order checks were saved in. seq shows the order inside one run.
+
+| Rule | Why it matters | Enforced by |
+|---|---|---|
+| D1. A failed check always has a failure reason. A check that is not failed never has one | The report must say why a check failed, and a good check must not look like a failure | The table (the CHECK rule) |
+| D2. The exit code and the result agree. 0 is no_changes, 2 is changes_present, 1 is terraform_error, timeout and not_started have no exit code | A row that contradicts itself could produce a wrong last good check | The table (the CHECK rule) |
+| D3. No two rows share the same run_id and seq | A check cannot be saved twice, and two runs cannot mix their rows if run_ids are different | The table (UNIQUE) and the random run_id (assumed to be different every time) |
+| D4. seq is never above 6 | The run limit in F3 is 6 checks | The table, and the status engine, which stops at 6 |
+| D5. started_at is UTC text in one format | Ages are worked out from it, and two formats would break the comparison | The history store, which writes it. The table cannot check the format |
+| D6. Rows are never changed or deleted by driftcheck | History is a record of what happened. It is not a place to fix things | By design. The history store only has one insert and two reads |
+
+**Invalid combinations.** The table refuses a row that breaks D1, D2, D3, or D4. A row that breaks D5 is only prevented because only one part of the code writes it. If someone edits the file by hand, the tool cannot tell (see misuse case M2 in Section 8). When the tool opens the history file, it checks that the table exists and that its version is 1. If not, it stops with a usage error and writes nothing.
+
+## 6.4 Persistence, ownership, and retention
+
+**Persistence.** The history store saves each check in its own transaction, right after the check ends and before the next check starts. A transaction is a group of database changes that either all happen or none happen. SQLite documents that this holds even after a crash or a power failure (SQLite, "SQLite Is Transactional"). Experiment E1 observed the crash case for a simple stand-in. In 5 of 5 runs, the child process was killed with SIGKILL and only the committed row was there when I reopened the file. I did not test a power loss.
+
+**Ownership.** The history store is the only part that writes `history.db`. The status engine keeps the facts of the current run in memory. For the question "what happened in this run," the memory of the status engine is the authority. For the question "what was the last good check before this run," the file is the authority. If a save fails, the two can disagree, and then the run reports unknown (Section 7). Terraform owns its state file. The tool never touches it.
+
+**Retention.** In these six weeks, the tool keeps every row and deletes nothing. A run saves at most 6 rows. If a scheduled job ran once an hour, that would be at most 144 rows a day. At a rough guess of 300 bytes a row, that is about 43 kilobytes a day. That size is a guess and I have not measured it. If someone deletes the history file, the next run acts like a first run and reports the last good check as none (Example 5 in Section 5.2). That is the honest answer, because nothing is known. A later version needs a rule for old rows, and the rule must never delete the newest good check of a project. That goes into Section 11.
+
+## 6.5 How the report in Section 5.2 comes from the data
+
+The interface in Section 5.2 and the records in Section 6.2 have to agree. This table shows where each part of the report comes from.
+
+| Report part (Section 5.2) | Where it comes from | Field or variable |
+|---|---|---|
+| Status | The decision made by the status engine in this run. It is not saved | Return value of `run_drift_check` (Section 7.1) |
+| Reason | The decision, plus the saved failure reasons of this run | failed_in_row, and failure_reason of the last failed check |
+| Checks run | The number of checks made in this run | checks_run, which equals the highest seq saved for the run_id |
+| Last good check, time | The newest good check, from this run if there is one, otherwise from before the run | started_at of last_good_this_run, or of prior_good |
+| Last good check, meaning | What that check found | result (no_changes or changes_present) |
+| Last good check, age and warning | The time now minus started_at. More than 24 hours, or a time in the future, gives "too old to trust" | started_at and the constant OLD_AFTER |
+| Terraform program line | The program that ran, shown when it is not the default | terraform_program |
+| Tool exit code | The status | 0, 10, 20, or 64 (Section 5.2) |
 
 # 7 Algorithm design and execution
 
+This section gives the steps of `run_drift_check`, the one critical operation from Section 5.2. It shows one normal sequence, two interrupted sequences, and what happens when activities overlap. It ends with the reason the tool cannot report in sync after a failed or disagreeing check. Think of someone who checks whether the stove is off. One look can be wrong, so they look twice, and they write each look in the logbook right away.
 
+## 7.1 Pseudocode
+
+The limits are the proposed values from Section 2.6. They are named constants so there is one place to change them.
+
+```text
+CONSTANTS (all proposed)
+    MAX_FAILED_IN_ROW = 3
+    MAX_CHECKS        = 6
+    TIME_LIMIT        = 120 seconds per check
+    OLD_AFTER         = 24 hours
+
+RUN_DRIFT_CHECK(project_dir, history_file, terraform_program)
+    if project_dir is not an existing folder:
+        return USAGE_ERROR                                  # tool exit code 64
+    open history_file and create the table if the file is new
+    if the file cannot be opened or its table version is not 1:
+        return USAGE_ERROR                                  # tool exit code 64
+
+    run_id             = a new random text
+    prior_good         = newest good check saved for project_dir, or none
+    checks_run         = 0
+    failed_in_row      = 0
+    last_was_zero      = false     # true only if the check just before was exit code 0
+    last_good_this_run = none
+
+    repeat:
+        check = RUN_ONE_CHECK(project_dir, terraform_program, TIME_LIMIT)
+        checks_run = checks_run + 1
+
+        if SAVE_CHECK(run_id, checks_run, check) fails:
+            return UNKNOWN("could not save the history")    # tool exit code 20
+
+        if check.result == failed:
+            failed_in_row = failed_in_row + 1
+            last_was_zero = false                           # a failure cancels an earlier 0
+            if failed_in_row == MAX_FAILED_IN_ROW:
+                return UNKNOWN("failed 3 times in a row")   # tool exit code 20
+        else:
+            failed_in_row      = 0
+            last_good_this_run = check
+            if check.result == changes_present:             # exit code 2
+                if last_was_zero:
+                    return UNKNOWN("two checks disagreed")  # tool exit code 20
+                return DRIFTED                              # tool exit code 10
+            else:                                           # exit code 0
+                if last_was_zero:
+                    return IN_SYNC                          # tool exit code 0
+                last_was_zero = true
+
+        if checks_run == MAX_CHECKS:
+            return UNKNOWN("limit of 6 checks reached")     # tool exit code 20
+
+RUN_ONE_CHECK(project_dir, program, limit)
+    started_at = now in UTC, and start a timer
+    command    = [program, "plan", "-refresh-only", "-detailed-exitcode", "-input=false"]
+    run command as a child process, with project_dir as its working folder,
+        with no shell, and wait up to limit seconds
+    if the program could not be started:
+        return failed, reason not_started
+    if the limit passed:
+        stop the child process
+        return failed, reason timeout
+    if exit code is 0:  return no_changes
+    if exit code is 2:  return changes_present
+    if exit code is 1:  return failed, reason terraform_error,
+                               detail = first line of the error output, cut to 200 characters
+    otherwise:          return failed, reason unexpected_exit
+    # every return also carries started_at, the elapsed time, and the exit code if there is one
+
+SAVE_CHECK(run_id, seq, check)
+    begin a transaction
+    insert one row into checks
+    commit
+    if anything went wrong, return failure. Otherwise return success
+
+BUILD_REPORT(status, reason)
+    last_good = last_good_this_run if it exists, otherwise prior_good
+    print Status, Reason, Checks run
+    print the Last good check line from last_good, or "none"
+    if checks failed earlier in this run, say how many in the reason,
+        and for unknown after failures, name the reason of the last failure
+    add "too old to trust" if last_good is more than OLD_AFTER old,
+        or if its time is in the future (the clock may be wrong)
+    if status is in sync, add the note that matching checks do not prove freshness (C3)
+    if terraform_program is not the default, add the Terraform program line
+```
+
+**In plain words.** The tool checks the arguments and opens the history. It remembers the newest good check from before this run, so it can show its age later. Then it runs checks one at a time and saves each one right away. After each check it asks what the run knows now. A failure cancels any earlier 0. A 2 means drifted, unless a 0 came right before it, in which case the two disagree. A 0 means in sync only if a 0 came right before it. If nothing decides the run, the tool stops after 3 failures in a row or 6 checks and says unknown.
+
+**Resolved decisions in this pseudocode.** The prior good check is read at the start of the run, not at the end. This way the report never depends on reading the file again after the checks. If the save fails, the run stops at once and reports unknown. The check runner sets the working folder of the child process instead of passing a `-chdir` option. It also does not use a shell. This way, a folder name with spaces or symbols is not read as extra commands.
+
+**Evidence labels.** By design: all of the pseudocode. Documented: the three Terraform exit codes (HashiCorp plan page), and that `subprocess.run` kills the child on a timeout (Python subprocess). Observed: a timed out stand-in was stopped in E1.
+
+## 7.2 Normal sequence
+
+The ordinary case from Section 2.2. The fake Terraform returns 0 and then 0, and the history file is new.
+
+1. The CLI passes the arguments to `run_drift_check`. The folder exists, so the history store opens `.driftcheck/history.db` and creates the table.
+2. The status engine reads the prior good check. There is none.
+3. Check 1. The check runner starts the fake with the three options. It returns exit code 0, so the result is no_changes. The history store saves row 1 (run_id `a1f3`, seq 1). The engine sets last_was_zero to true.
+4. Check 2. The same steps give exit code 0 and row 2 (seq 2). Because last_was_zero is true, the engine returns IN_SYNC.
+5. The CLI prints the four lines, with the freshness note in the reason, and exits with 0.
+
+The only state that changed is two new rows in `history.db`. Nothing else was written (C2).
+
+```mermaid
+sequenceDiagram
+    participant E as Engineer
+    participant C as CLI
+    participant S as Status engine
+    participant R as Check runner
+    participant T as Terraform
+    participant H as History store
+    E->>C: driftcheck PROJECT_DIR
+    C->>S: run_drift_check
+    S->>H: read the prior good check
+    H-->>S: none
+    S->>R: run check 1
+    R->>T: plan with refresh-only and a 120 second limit
+    T-->>R: exit code 0
+    R-->>S: no_changes
+    S->>H: save check 1
+    H-->>S: committed
+    S->>R: run check 2
+    R->>T: plan with refresh-only and a 120 second limit
+    T-->>R: exit code 0
+    R-->>S: no_changes
+    S->>H: save check 2
+    H-->>S: committed
+    S-->>C: in sync, 2 checks run
+    C-->>E: report and tool exit code 0
+```
+
+**Figure 3.** The normal sequence for two checks that both return 0, drawn in Mermaid. Time goes from top to bottom. Each check is saved before the next one starts.
+
+## 7.3 Interrupted sequences
+
+**Interruption A. A check hangs (the case I will demonstrate).** The fake Terraform hangs on the first call and then returns 0 and 0. This is the lost reading from my problem statement, in its simplest form.
+
+1. Check 1 starts. Nothing comes back for 120 seconds.
+2. The check runner stops the child process and returns failed with the reason timeout and no exit code. The history store saves row 3 (run `7c2e`, seq 1). The engine sets failed_in_row to 1 and last_was_zero to false.
+3. Check 2 returns 0 and check 3 returns 0. They are saved as rows 4 and 5. After check 3, last_was_zero is true and the result is 0, so the engine returns IN_SYNC.
+4. The caller sees: Status in sync, Checks run 3, and a reason that says one check failed earlier in this run. The run took a little over 120 seconds.
+
+Surviving state is three rows, one of them failed. The tool does not hide the failure. The rows show it, and the reason line says it. The timeout told the tool that it stopped waiting. It did not tell the tool whether Terraform had finished reading the servers (Section 4.2). Because a refresh-only plan alone does not change anything (HashiCorp plan page), asking again is safe by assumption A2.
+
+**Interruption B. The tool itself is killed.** The process is stopped after check 1 is saved and before check 2 ends. This could be a crash, a power loss, or SIGKILL.
+
+```mermaid
+sequenceDiagram
+    participant S as Status engine
+    participant R as Check runner
+    participant H as History store
+    participant D as history.db
+    S->>R: run check 1
+    R-->>S: exit code 0
+    S->>H: save check 1
+    H->>D: commit the row
+    D-->>H: committed
+    S->>R: run check 2
+    Note over S,D: The tool is killed here
+    Note over D: Row 1 is saved. There is no row 2 and no report was printed
+    Note over S: A later run gets a new run_id and counts from zero
+```
+
+**Figure 4.** An interruption after the first check was saved. The saved row stays. The report and the status are never produced.
+
+What the caller sees: nothing, because no status was printed. What stays saved: row 1, which is a good check. What the next run does: it starts a new run with a new run_id. It reads row 1 as its prior good check, and it needs two new 0 results of its own. The 0 from the killed run does not count toward in sync. This is on purpose, because that 0 is from an earlier moment. Experiment E1 observed the saved row staying after a kill for a simple stand-in. Whether the Terraform child process keeps running after the tool is killed is not known yet (Section 5.3).
+
+## 7.4 Overlapping activities
+
+Activities overlap in three places in this design.
+
+| Overlap | What could go wrong | How the design handles it |
+|---|---|---|
+| The time limit passes at about the same moment Terraform finishes | The tool might record both a timeout and an exit code, or neither | The tool treats a check as one call that either returns or times out. Python's `subprocess.run` ends one of those two ways, and the check runner builds exactly one record from it. This is by design. T3 and T2 will exercise it |
+| Two driftcheck runs on the same project at the same time | One run could count the other's 0 results | Each run has its own run_id and its own variables. The status uses only this run's variables and never reads other rows (Section 7.5). Terraform also holds a state lock during a plan, so a second plan at the same time is expected to wait or to fail with an error. An error becomes a failed check (HashiCorp plan page, documented in general, not tested) |
+| Two runs write `history.db` at the same time | A save might fail | SQLite lets one writer in at a time. I assume, from Python's sqlite3 documentation, that a second writer waits a few seconds and then gets an error. The tool counts that as a failed save and reports unknown. T7 will test a failed save by fault injection, which means making the error happen on purpose |
+
+Here is an example of two overlapping runs, X and Y, if Terraform's lock did not stop them. X gets 0 and Y gets 0. Then X gets 2, so X reports unknown, because its 0 and 2 disagree. Y then gets 0 and reports in sync, because its own two checks were 0. Rule C1 holds for both runs. But the two runs saw different things, and neither one knows. This is why A4 says one person runs the tool at a time, and why I list two runs at once as a limit and not as a supported case.
+
+## 7.5 Why the tool cannot report in sync after a failure or a disagreement
+
+There is exactly one place in the pseudocode that returns IN_SYNC. It needs two things. The check just finished must be a 0, and last_was_zero must be true. The variable last_was_zero starts as false. It becomes true in one place, after a 0 that did not decide the run. It becomes false after every failed check. A check with exit code 2 always ends the run, so the loop never continues past a 2. This means last_was_zero is true only if the check just before was a 0 in the same run. So when the tool says in sync, the final two checks of that run were both 0. That is rule C1.
+
+Three more points follow from the pseudocode. First, the status uses only variables of the current run, so an old 0 in the history file, or a 0 saved by another run, can never count. Second, a failed save returns unknown before any rule that could return in sync. Third, a run can end after 6 checks without a decision, and that gives unknown. I have not run any test on these rules yet. Test T2 is the planned test, and part A tries every sequence of up to 6 results.
+
+What this does not show: the tool cannot tell if two matching 0 results come from an old answer that repeats. That is rule C3 and the limit in Section 2.5.
+
+## 7.6 Resource estimate
+
+The slowest case is 6 checks of 120 seconds each. That is 6 x 120 = 720 seconds, or 12 minutes, the same number as in Decision 1. The common good case needs 2 checks, so it takes about two Terraform plans, where Approach B needs one. I have not measured the time of a plan on my test project. T6 will measure it. Each save is one small insert, and I assume it is small next to a Terraform plan. A run saves at most 6 rows.
 
 # 8 Failures and security
 
+This section lists what can go wrong, what stays saved, what the caller sees, and what to do next. It starts with accidental failures and then covers misuse. The terms are the same as in Section 5.2. The tool exit codes are 0, 10, 20, and 64.
+
+## 8.1 Adverse scenarios
+
+| Scenario | State that may survive | What the caller sees | Recovery or response | Planned check |
+|---|---|---|---|---|
+| **S1. A check passes the 120 second limit** (selected to demonstrate) | A failed row with reason timeout. Earlier rows are untouched. Processes that Terraform started may still run, and a Terraform lock may remain. I do not know yet (E1 limit) | A wait, then the normal result of the rules. If 3 failures happen in a row, unknown with exit code 20 and the last reason, timeout | The tool tries again up to its limits. If the result is unknown, the engineer looks for leftover Terraform processes and a lock before running again. The tool never kills other processes or unlocks anything (C2) | T3 with the fake. Then, on the real project, whether a killed Terraform leaves a lock (Assignment 5) |
+| **S2. driftcheck is killed in the middle of a run** | Every check saved before the kill. Nothing for the check in progress | No status and no report | Run the command again. The next run starts fresh and does not count the earlier 0 (Section 7.3) | T4 |
+| **S3. A check cannot be saved** (disk full, locked file, or no permission) | Rows saved earlier in the run. The failed row may be missing | Status unknown, reason "could not save the history," exit code 20 | Fix the file problem and run again. The tool stops at once and does not run more checks | T7 |
+| **S4. Terraform cannot start** (not installed, wrong name, or no permission) | Failed rows with reason not_started and no exit code | Status unknown after 3 failed checks. The reason says Terraform could not be started and to check the program name or path | Install Terraform or fix the path. The three tries are fast and cause no harm, though they are useless | T8, and a real run with a wrong name in Assignment 5 |
+| **S5. Terraform cannot get its state lock** | Failed rows with reason terraform_error and the first line of the error as detail | Status unknown after 3 failed checks, with the last reason | Wait, or find out who holds the lock. If a lock was left behind, the engineer decides about it. The tool never unlocks (C2) | A fake that returns exit code 1 with an error line in Assignment 5. A real lock test is open (Section 12) |
+| **S6. Two runs at the same time on one project** | Rows from both runs, with different run_ids | Each run reports its own result, or one reports unknown because of a lock or a failed save | Run the tool once at a time. This is a limit, not a supported case (A4) | Not tested. Planned only if time allows |
+
+**Selected adverse case to demonstrate: S1, a check that hangs.** I chose it for three reasons. It is the lost reading from my problem statement in the simplest form. E1 already gave some evidence for the stop rule. And it shows the retry rule, a saved failure, and the C1 rule working together. In Assignment 5, I will demonstrate it with the fake Terraform and a 2 second limit, and show the three saved rows from Section 6.2 (run `7c2e`). The 2 second limit is set through an optional argument of `run_drift_check`, not on the command line, so I can test without waiting 120 seconds.
+
+**Excluded conditions.** I make no claim for these cases. The whole disk is lost. Someone with write access to the project folder or the history file changes it on purpose. Terraform itself reports a wrong answer without an error (this is the old answer that repeats, covered in C3). A real cloud connection fails in some way I did not test. The sqlite3 module is missing from Python. The computer clock jumps. For each of these, the tool does not promise to detect the problem.
+
+## 8.2 Misuse cases
+
+The tool is a local command line program for one person. It has no login and no network part, so these cases are about wrong use more than attack. I still include them because a wrong in sync is the worst result for this tool.
+
+| Possible misuse and affected asset | What the caller observes | Response in the design | Remaining limitation and check |
+|---|---|---|---|
+| **M1. Pointing --terraform at a different program.** For example a script that always exits 0. The affected asset is trust in the word in sync | A normal in sync report, with an extra Terraform program line that names the program | The tool records the program in every check row. When the program is not the default `terraform`, the report adds a line that names it. The child process is started without a shell, so odd characters in a path are not read as extra commands | The tool cannot tell a real Terraform from a script that acts like one. T1 and T3 use the fake on purpose, so the report line must show it. Check in T1 that the line appears |
+| **M2. Editing the history file or changing the computer's clock.** For example, so an old good check looks new. The affected asset is the last good check and its age | A last good check time that looks wrong. A time in the future is flagged. A hand edit that keeps the rows valid looks normal | The age is worked out from the saved time, and the report always prints the time itself. A time in the future is shown as too old to trust. The table refuses rows that contradict themselves (Section 6.3) | Someone who edits a valid row by hand cannot be detected. Check in T7 that a contradicting row is refused and a future time is flagged |
+| **M3. Saving sensitive text in the history.** Terraform's error text might contain a name or value from the project. The affected asset is information in the project | Nothing in the report. The text is only in the history file, in the detail field | The tool saves only the first line of the error output, cut to 200 characters, and never the plan output | A first line can still contain a name. The history file stays on the same computer and it is not sent anywhere. I do not use real credentials in tests. Check by reading the saved detail in T3 and T8 |
+
+**What is implemented, simulated, and planned.** Nothing here is implemented. All protections in this section are by design. The fake Terraform will simulate failures, and the real failures are planned for Assignment 5.
 
 
 # 9 Implementation and feasibility
 
 ## 9.1 Smallest implementation path
 
-The smallest working path is one run of `driftcheck` on one project folder, using the fake Terraform. I will build it in the steps below. Each step can be run before I start the next one. Every status below is planned unless I say otherwise.
+The smallest working path is one run of `driftcheck` on one project folder, using the fake Terraform. I will build it in the steps below. Each step can be run before I start the next one. Nothing in this table is built yet. The only code I have is the two experiment scripts from E1 and E2. Every status is planned unless I say otherwise.
 
-| Step | What I build | Done when | Requirements | Status |
-|---|---|---|---|---|
-| 1 | The fake Terraform, a script that returns a list of exit codes and logs every command | I run it by hand and the log shows the codes and commands | F1, C2 | Planned |
-| 2 | The status engine's rules, as one function with a list of results as input | The examples in Section 2.2 give the expected status words, and a stand-in that returns 0 twice still gets the freshness note | F2, F3, F4, C1, C3 | Planned |
-| 3 | The check runner, which starts a program with a time limit | A stuck fake is stopped at the limit and counts as a failed check | F1, F3 | Planned |
-| 4 | The history store in SQLite | A saved check is still there after the program is closed and run again | F5 | Planned |
-| 5 | The CLI that joins the parts and prints the report | One command on the fake gives the output in Section 5.2, Example 1 | F1 to F5 | Planned |
-| 6 | One small real Terraform project with local resources | The tool runs on it and I compare its status with the drift I know about, because I made the change myself (A1, A3, A5) | A1, A3, A5 | The commands were tried by hand in E2 (9.3). The tool is not built yet |
+| Step | What I build | Needs first | Done when | Requirements | Tests | Status |
+|---|---|---|---|---|---|---|
+| 1 | The fake Terraform. It reads a list of results, one per line (0, 1, 2, or hang), returns the next one on each call, and logs every command it receives (Section 10.1) | Nothing | I run it by hand and the log shows the codes and commands | F1, C2 | Used by T1 to T5 | Planned |
+| 2 | The status engine's rules, as one function that takes a list of results (Section 7.1) | Nothing (it takes a list of results) | The examples in Section 2.2 give the expected status words, and a stand-in that returns 0 twice still gets the freshness note | F2, F3, F4, C1, C3 | T2 part A, T5 | Planned |
+| 3 | The check runner, which starts a program with a time limit and builds one check record | Step 1 | A stuck fake is stopped at the limit and counts as a failed check | F1, F3 | T3 | Planned |
+| 4 | The history store in SQLite, with the table in Section 6.2 | Nothing | A saved check is still there after the program is closed and run again, and a contradicting row is refused | F5 | T1, T4, T7 | Planned |
+| 5 | The CLI that joins the parts and prints the report | Steps 2, 3, and 4 | One command on the fake gives the output in Section 5.2, Example 1 | F1 to F5 | T1, T8 | Planned |
+| 6 | One small real Terraform project with local resources, using the E2 project | Step 5 | The tool runs on it and I compare its status with the drift I know about, because I made the change myself (A1, A3, A5) | A1, A3, A5, C2 | T6 | The commands were tried by hand in E2 (9.3). The tool is not built yet |
+| 7 | The one-shot wrapper (Approach B) as a baseline, about 20 lines | Step 3 | It gives one status word from one check, using the same check runner | Baseline for Section 10.5 | T2 part B and T6 | Planned |
 
-Section 10 will turn the checks into test plans. Reuse, simulation, and what is left out are in Section 4.2.
+**Automated check.** The course asks for the working path to run in continuous integration (CI), which means a service runs checks automatically when I push to the repository. My plan is one small GitHub Actions job that runs T1 and T2 part A with the fake Terraform. They need no Terraform program and no cloud account. This is a plan, not a recorded run. It is due in Assignment 5.
+
+**Planned layout.** The code goes in `src/driftcheck/` and the tests in `tests/`, next to DESIGN.md. The folder `evidence/` keeps raw output. I will add a README.md with run instructions in Assignment 5.
+
+**What changed since Assignment 3.** The order of the steps is the same. I added step 7 (the baseline) and the test links. The design choices from this week that touch the path are in Section 5.3.
 
 ## 9.2 Feasibility experiment E1: timeouts and saved history
 
@@ -566,11 +919,152 @@ After the runs, I also opened `terraform.tfstate`. It still lists `local_file.de
 
 # 10 Testing and verification
 
+This section plans the tests. **Everything here is planned. I have not run any of these tests.** Each test has an expected result that I wrote before running anything. When I run a test in Assignment 5, I will write the actual result next to the expected one and say if they differ. A test passes only if the actual result matches what I wrote here, or if I explain a change in the design.
 
+## 10.1 How the tests work
+
+The **fake Terraform** is a small script that stands in for Terraform. It reads a results file with one result per line. A result is 0, 1, 2, or hang. Each time the tool starts it, the fake returns the next result. A hang means it sleeps for 30 seconds and does not return, like the stuck stand-in in E1. The fake also adds one line to a command log file for every call, with the arguments it received. A test can therefore check what the tool asked for and how many times, without trusting the tool's own history. For a failed check with exit code 1, the fake can print one error line, so I can test the detail field.
+
+Each test starts from a fresh temporary folder and a new history file. T4 and T6 keep the history on purpose, because they test recovery and not a clean start. Resetting a history file is not evidence that saved checks survive a restart. T4 is that evidence.
+
+## 10.2 Which test checks which requirement
+
+| Requirement | Design explanation | Test | Status |
+|---|---|---|---|
+| F1 Run a check with the three options and record it | Section 5.2, Section 7.1 (RUN_ONE_CHECK) | T1, T6 | Planned |
+| F2 Print exactly one status word | Section 5.2, Section 7.1 | T1, T2, T8 | Planned |
+| F3 Retry, with limits and the 120 second rule | Section 7.1, Section 7.3 | T2, T3 | Planned |
+| F4 Confirm before in sync | Section 7.1, Section 7.5 | T1, T2 | Planned |
+| F5 Save every check, show the last good check and its age | Section 6, Section 7.1 | T1, T4, T7, T8 | Planned |
+| C1 In sync only after two 0 results | Section 7.5 | T2, T4 | Planned |
+| C2 Never change infrastructure or Terraform's record | Section 7.1 (only one command is ever built) | T1, T6 | Planned |
+| C3 Matching results are not proof of freshness | Section 5.2, Section 7.5 | T5 | Planned |
+| Q1 Zero false in sync in 100 randomized runs (sequence rules only) | Section 7.5 | T2 part B | Planned |
+| A1, A5 Exit code 2 and resource_drift for drift | E2, Section 9.3 | T6 | Partly observed in E2. Other kinds of drift are not tested |
+
+## 10.3 Test specifications
+
+### T1. Normal operation (F1, F2, F4, F5, C2)
+
+**Setup.** A new temporary folder as the project, an empty history file, and a fake Terraform with the results 0 and 0. The default limits. I record the code revision and the Python version.
+
+**Procedure.** Run `driftcheck PROJECT_DIR --history H --terraform FAKE`. Then read the printed output, the tool's exit code, the command log, and every row of the history file. Then run the tool again with the results 0 and 0 and look at the last good check line.
+
+**Expected result.**
+
+- The output has `Status: in sync`, `Checks run: 2`, and a reason with the freshness note. The Last good check line shows the start time of check 2 and "just now". It has a Terraform program line, because the fake is not the default program.
+- The tool's exit code is 0.
+- The command log has exactly 2 lines. Each line is `plan -refresh-only -detailed-exitcode -input=false`. There is no apply, no refresh, and no destroy.
+- The history has exactly 2 rows with seq 1 and 2, the same run_id, exit code 0, and result no_changes.
+- After the second run, the history has 4 rows with two run_ids, and the Last good check line shows a time from the second run.
+
+**Limit.** This is the ordinary path with the fake. It does not show anything about overlapping runs, restarts, or real Terraform.
+
+### T2. The correctness rule (C1, Q1, F3, F4)
+
+**Setup.** Two parts, because they answer slightly different questions. Part A runs the status engine on in-memory lists of results, without the check runner. Part B runs the whole tool with the fake and a 1 second limit.
+
+**Procedure.** Part A gives the engine every sequence of results made from 0, 1, 2, and a timeout, up to length 6. The engine stops reading as soon as it decides. Part B runs 100 randomized sequences of the same four results. I record the random seed so the 100 runs can be repeated. For every run, the test reads what the fake actually returned from its command log, and not from the tool's history.
+
+**Expected result.**
+
+- Part A. Every sequence in the Section 2.2 table gives the status shown there. Whenever the engine says in sync, the last two results it used are both 0. The engine never asks for a 7th result.
+- Part B. In 100 of 100 runs the output has exactly one status word. In 0 of 100 runs the output is in sync while the last two results from the fake were not both 0. The number of history rows for each run equals the number of fake calls. A run that times out stays in the 100.
+
+**Limit.** This tests the sequence rules only. It does not show that real servers were read correctly, and it cannot catch an old answer that repeats (C3). A hundred random runs do not cover every sequence, which is why Part A covers all of them for the rules alone.
+
+### T3. A check that hangs (S1, the selected adverse case; F3, F5, C1)
+
+**Setup.** A fake with the results hang, 0, 0. The time limit is 2 seconds, set through the optional argument of `run_drift_check`. A fresh history file. A variant, T3b, uses hang, hang, hang.
+
+**Procedure.** Run the tool and time it. Read the output, the exit code, and the history rows. Look for the fake's sleeping process by its process ID, as E1 did.
+
+**Expected result.**
+
+- T3. `Status: in sync`, `Checks run: 3`, exit code 0. The reason says that 1 check failed earlier in the run. The history has 3 rows. Row 1 is failed with reason timeout and an empty exit code. Rows 2 and 3 are no_changes. The run takes about 2 seconds plus a little more, and it is well under 10 seconds. The fake's sleeping process is not running after the timeout.
+- T3b. `Status: unknown`, `Checks run: 3`, exit code 20, and the reason names timeout. The history has 3 failed rows. The run takes about 6 seconds.
+
+**Limit.** The fake is a simple script. E1 had the same limit. It does not show that real Terraform and its child processes stop, or that a killed Terraform leaves no lock.
+
+## 10.4 Other planned tests
+
+| Test | Requirement or scenario | Setup and procedure | Expected result |
+|---|---|---|---|
+| **T4. Kill and rerun** | S2, C1, F5 | The fake returns 0 on the first call and then hangs. When the command log shows 2 calls, I stop the tool with SIGKILL. Then I run the tool again with a fake that returns 0 and 0 | After the kill, the history has 1 row (no_changes), and nothing was printed. After the rerun, the output is in sync with `Checks run: 2`, not 3. The history has 3 rows with two run_ids, and the last good check is from the second run. I expect the fake's child process to keep running until its sleep ends, because Python only stops a child on its own timeout. I will write down what I see, and I do not count it as a pass or a failure |
+| **T5. A stale value that repeats** | C3 | The fake returns 0 and 0, and I pretend the answer is old | The output is in sync. It has the freshness note and both check times. The test passes if the note is there. It does not show that the tool detects old answers. It cannot, and the note says so |
+| **T6. A real project with known drift** | A1, A5, C2, Q1 check | The E2 project with real Terraform. (a) No change. (b) Delete `demo.txt` by hand and run again. (c) Compare a checksum of `terraform.tfstate` before and after all runs. (d) Change the contents of `demo.txt` by hand and run again | (a) in sync, exit code 0, 2 checks. (b) drifted, exit code 10, 1 check. (c) The checksums are the same. (d) I have no expectation, because E2 did not test it. If Terraform returns exit code 2 the tool says drifted. If it returns 0 for a changed file, A1 fails for that kind of drift and F4 must change. Either result is recorded |
+| **T7. History rules** | D1 to D3, M2, S3, F5 | Part 1. Try to insert rows that break the rules, such as exit code 0 with result failed. Part 2. Save a check with a time in the future and run the report. Part 3. Make the second save fail on purpose with fault injection, and run the tool with the results 0 and 0 | Part 1. The table refuses every contradicting row and accepts the valid ones. Part 2. The Last good check line says too old to trust. Part 3. `Status: unknown`, reason "could not save the history", `Checks run: 2`, exit code 20, and 1 saved row |
+| **T8. First run, usage errors, and Terraform cannot start** | F5, S4, Example 4, Example 5 | (a) An empty history and the results 1, 1, 1 (with an error line on each). (b) A folder that does not exist. (c) A history file that is not a driftcheck file. (d) `--terraform` names a program that does not exist | (a) `Status: unknown`, `Last good check: none`, exit code 20, 3 failed rows with the error line saved in detail. (b) and (c) The tool prints an error, exits with 64, writes no row, and prints no status word. (d) `Status: unknown`, `Checks run: 3`, exit code 20, 3 failed rows with reason not_started and no exit code, and a reason that says Terraform could not be started |
+
+## 10.5 Baseline and measurement
+
+**Comparison question.** Does the checked wrapper (Approach C) give a wrong status less often than the one-shot wrapper (Approach B)? What does the extra checking cost in time? Approach A, the manual plan, cannot be automated, so B is the baseline that I can run on the same inputs.
+
+**Measurement 1. Wrong statuses.** I use the same 100 random sequences from T2 part B, in the same order, for both B and C. The reference status for each sequence comes from the rules written in F3 and F4 (Section 2.1), applied by hand to the sequence. This reference is not computed by either tool. For each tool I count the runs where its status differs from the reference. I report both counts out of 100, and I list the sequences that differ. Timeouts stay in the 100. My expectation is 0 for C. For B, I expect some, for example a sequence that starts 0, 2. I will not guess how many.
+
+**Measurement 2. Time.** On the E2 project with real Terraform and no change, I run B and C 10 times each, taking turns. For each run I record two things. One is the seconds from the start of the command to the printed status, measured with a timer in the test script. The other is the number of Terraform calls from the command log. I report all 10 values for each, and the smallest, the middle, and the largest. My expectation is that C takes about twice as long as B, because C needs two checks and B needs one. That is my reasoning, not a measurement. Runs that fail are kept and listed.
+
+**Workload and environment.** My Mac, macOS 26.6, Python 3.9.6, SQLite 3.51.0, Terraform v1.17.2, hashicorp/local v2.9.1. These match E1 and E2. The fake Terraform is used for the correctness tests, and real Terraform for T6 and Measurement 2. I will record the code revision and the random seed in the evidence file.
+
+**Measurement units and populations.** Counts of runs for Measurement 1, and seconds for Measurement 2. Failed and timed out runs stay in every count.
+
+## 10.6 Actual results, limits, and next test
+
+**Actual results.** None yet. Every test above is planned. Assignment 5 reports the first runs of T1, T3, and a measurement.
+
+**Limits.** All of the correctness tests use the fake Terraform, so they test my rules and not real servers. The real tests use one local resource on one laptop. A changed setting, a lost connection, and a held lock are not covered until T6 part d and later work.
+
+**Next test after Assignment 5.** A real Terraform run killed in the middle, to find out whether it leaves a lock or a leftover process (S1 and S2).
 
 # 11 Operation maintenance and future work
 
+This is a draft. I will add startup and recovery instructions in Assignment 5 and finish the section in Assignment 6.
 
+## 11.1 Main risks
+
+| Risk | Early sign | Response or fallback |
+|---|---|---|
+| Exit code 2 is not returned for some kinds of drift | T6 part d gives exit code 0 for a changed file | Use the resource_drift messages from the JSON output as the signal, which is the fallback in Decision 1 |
+| A killed Terraform leaves a state lock or a running process | After a T3-style timeout on a real project, the next run fails with a lock error | Write a short note for the engineer on how to look for the lock. The tool still never unlocks anything (C2). Lower the time limit or add a limit option |
+| The worst case of 12 minutes is too slow | A real run on a bigger project takes minutes | Make the limits command line options and lower the defaults |
+| People read in sync or unknown as proof of freshness or failure | Oral feedback shows confusion | Change the wording of the reason and keep the C3 note |
+| I run out of time to build all 7 steps | A step is not done by Assignment 5 | Build steps 1 to 5 with the fake only, and test the real project by hand, as in E2 |
+| There is no evidence that small teams see failed or old readings | Still open in Section 12 | Keep the claim labeled as assumed and say so in the final design |
+
+## 11.2 Maintenance considerations
+
+- **The history format.** The table version is stored in the file, and the tool refuses a file with another version. A newer version of the tool that adds columns would use a new version number and add new columns with default values, so rows from before can still be read.
+- **Terraform versions.** Refresh-only mode needs Terraform 0.15.4 or later (HashiCorp plan page). I tested only v1.17.2. A new Terraform version could change an exit code. T6 is cheap, so I can run it again after any upgrade.
+- **Python.** I tested on Python 3.9.6 only. The sqlite3 module must be present (Python sqlite3 documentation).
+- **Looking inside the history.** The file is in a binary format. This Python line shows the latest rows, and I have not tried it yet: `python3 -c "import sqlite3; [print(r) for r in sqlite3.connect('history.db').execute('SELECT check_id, run_id, seq, started_at, exit_code, result, failure_reason FROM checks ORDER BY check_id DESC LIMIT 10')]"`.
+- **Old rows.** Nothing is deleted in these six weeks. A later rule for old rows must keep the newest good check of each project.
+
+## 11.3 One likely future change: add the JSON signal as a second check
+
+Decision 1 kept the resource_drift messages as a fallback. A likely change is to read them as a second signal, next to the exit code. Here is what it would touch.
+
+| Part | Effect |
+|---|---|
+| Check runner | Adds the JSON option to the command and reads the output to find resource_drift messages |
+| Status engine | A new rule for when the exit code and the messages disagree. I would call that unknown |
+| Interface (Section 5.2) | The report stays the same. The reason has a new sentence for this disagreement |
+| Data (Section 6) | A new column, such as `drift_messages`, with a default value, and a new table version |
+| Tests | New tests for T2 part A with a second input per check, and a T6 run that compares the two signals |
+
+**Update and rollback.** I keep each version in the repository. If a change fails, I go back to the earlier commit. The old tool refuses a history file with a newer table version and writes nothing to it, so a rollback cannot damage the file.
+
+## 11.4 Responsible design
+
+The history stays on the same computer and holds only times, exit codes, and one error line per failed check. The tool never runs apply, destroy, or any command that changes things, so a wrong answer from the tool can mislead a person but cannot change the servers. One run can use Terraform for up to 12 minutes, which is a cost the engineer pays in time. I do not use real credentials or cloud resources in tests.
+
+## 11.5 Semester II milestones (draft)
+
+| Milestone | Depends on | Completion evidence | Essential or optional |
+|---|---|---|---|
+| The tool runs on a real project with the 7 build steps | Steps 1 to 6 | T1 to T8 recorded with actual results | Essential |
+| The limits are tuned and the main failure is tested on real Terraform | A real project and T3 on it | A note on the lock and leftover process result | Essential |
+| A drift test with a changed setting | T6 part d | The result in Section 9 and Section 2.4 | Essential |
+| A scheduled GitHub Actions job | A way to keep the history file between runs | A recorded scheduled run | Optional (stretch goal) |
 
 # 12 Revision history and references
 
@@ -579,20 +1073,21 @@ After the runs, I also opened `terraform.tfstate`. It still lists `local_file.de
 | November 6, 2026 | First version. Added the problem, workflow image, stakeholders, and scope | Assignment 1 |
 | November 15, 2026 | Second version. Revised Section 1, wrote the requirements in Section 2, and drafted the comparison in Section 3 | Assignment 2. Replaced library evidence with HashiCorp's official exit code documentation, added a JSON output fallback, renamed requirements to the course scheme (F, C, Q), added Approach D evidence from the AWS API pages, and fixed an overlap between the retry and confirmation rules |
 | November 20, 2026 | Third version. Selected Approach C and wrote two decision records in Section 3, added the context and architecture views in Section 4, added the component table and the run_drift_check contract in Section 5, and began Section 9 with a build path and two experiments, E1 and E2 | Assignment 3. Decided to use only the exit code as the first signal and to save history in SQLite. E1 supported both the timeout rule and the SQLite choice. E2 confirmed A1, A2, and A5 for a deleted local file. Also answered the feedback from Assignments 1 and 2.|
+| November 27, 2026 | Fourth version. Wrote Section 6 (one check table with rules), Section 7 (pseudocode, normal and interrupted sequences, overlap, and the argument for rule C1), Section 8 (six adverse scenarios, three misuse cases), Section 10 (eight planned tests, baseline, and measurement method), and a draft of Section 11. Refined Section 9.1 and settled the interface details in Section 5.3 | Assignment 4. Decided to stop and report unknown if a check cannot be saved, to read the last good check at the start of a run, to save four failure reasons, and to show the program name when it is not the default. No new experiment was run, so every test is planned |
 
 ## Response to feedback
 
-This table lists the feedback from Assignments 1 and 2 and what I did about each item.
+This table lists the feedback from Assignments 1 and 2 and what I did about each item. Peer review was cancelled for Assignment 3, and grading for Assignment 3 has not been returned as of November 27, 2026. So there is no Assignment 3 feedback to answer. If grading comes back, I will add a row for each item and revise the affected sections. Everything below is feedback from Assignments 1 and 2.
 
 | Feedback | From | What I changed | Where | Status |
 |---|---|---|---|---|
 | Show that failed or old readings matter to small Terraform teams | Assignments 1 and 2 | Kept the claim labeled as assumed, and said that a fake command cannot show how often real failures happen | Section 1, missing evidence | Unresolved. I still have no operator report |
 | Explain the distributed systems problem and the operator decision | Assignment 1 | Added a paragraph on the three parts that can fail separately and the decision the tool supports | Section 1 | Done |
 | Separate configuration, saved state, and live observation, and say what the tool compares | Assignment 1 | Defined the three terms. The tool compares the saved state with the live observation, not files with files | Section 1, Section 9.3 | Done. E2 only covered a deleted resource |
-| Two matching results do not prove freshness, and repeated checks are not independent | Assignments 1 and 2 | Added rule C3, a freshness note in the report, a limit in Section 2.5, and softer wording | Sections 1, 2.1, 2.5, 5.2 | Done in the design. The tool still cannot detect an old answer that repeats |
+| Two matching results do not prove freshness, and repeated checks are not independent | Assignments 1 and 2 | Added rule C3, a freshness note in the report, a limit in Section 2.5, and softer wording | Sections 1, 2.1, 2.5, 5.2 | Done in the design. The tool still cannot detect an old answer that repeats. Test T5 (Section 10.4) checks that the note appears |
 | Reword F1 and define the report when there is no previous good result | Assignment 2 | Reworded F1, added the first run rule to F5, and added Example 5 | Sections 2.1, 5.2 | Done |
-| The zero false in sync target only tests the tool against its own rule | Assignment 2 | Limited Q1 to the sequence rules and added a check on a project with known drift | Sections 2.1, 9.1 | Partly done. The check is planned, not built |
-| Test a real controlled change and a failure | Assignment 1 | Ran experiment E2 on a small Terraform project | Section 9.3 | Done for one kind of drift. A stand-in that repeats a stale value is still planned |
+| The zero false in sync target only tests the tool against its own rule | Assignment 2 | Limited Q1 to the sequence rules and added a check on a project with known drift | Sections 2.1, 9.1, 10.4 (test T6), 10.5 | Partly done. The check and a baseline are planned in Assignment 4, and nothing is built or measured yet |
+| Test a real controlled change and a failure | Assignment 1 | Ran experiment E2 on a small Terraform project | Section 9.3 | Done for one kind of drift. A stand-in that repeats a stale value is now specified as test T5 in Section 10.4, but not built |
 | Show the reference in the report | Assignment 1 | The last good check line now says what it was compared against | Section 5.2 | Done |
 | Update old dates and the empty image description | Assignment 2 | Updated the header and added alt text to the workflow image | Header, Section 1 | Done |
 | Keep scheduled CI for later | Assignment 1 | No change. It stays a stretch goal | Section 2.5 | Deferred |
@@ -601,10 +1096,11 @@ This table lists the feedback from Assignments 1 and 2 and what I did about each
 
 | Open question | Why it matters | Next action |
 |---|---|---|
-| Does a refresh-only plan return exit code 2 for kinds of drift other than a deleted file, such as a changed setting? | Requirements F2 and F4 depend on it, and E2 only covered a deleted local file | Test a changed setting in Assignment 5. If it does not return 2, read resource_drift messages from the JSON output |
+| Does a refresh-only plan return exit code 2 for kinds of drift other than a deleted file, such as a changed setting? | Requirements F2 and F4 depend on it, and E2 only covered a deleted local file | Test a changed setting in Assignment 5 (T6 part d). If it does not return 2, read resource_drift messages from the JSON output |
 | Are the proposed limits (3 checks, 120 seconds, 24 hours) reasonable? | Requirements F3 and F5 use them | Test on a small project and adjust |
 | Does a killed Terraform leave a state lock behind, and do the processes it starts stop when the time limit passes? | The check runner's time limit in F3 depends on it, and E1 only tested a simple stand-in | Test on a real Terraform project in Assignment 5 |
-| Should a failed save of the history count as unknown, and should the report separate "Terraform is not set up" from other failures? | They change the outcomes in Section 5.2 | Decide in Assignment 4 |
+| Does SQLite refuse the contradicting rows in Section 6.2 as I expect, and does a second writer wait and then get an error? | D1 to D3 and the failed save rule depend on it. I am relying on my own reading of the SQLite and Python documentation | Test in T7 and read the SQLite documentation before Assignment 5 |
+| Does a refresh-only plan give a clear error when a real state lock is held, and does the first line of that error show in the saved detail? | Scenario S5 and the detail field depend on it | Test on the real project in Assignment 5 |
 
 **Assistance and reuse.**
 
@@ -613,6 +1109,8 @@ For Assignment 1, I used ChatGPT to help me better understand what the NSF was a
 For Assignment 2, I used Claude to help format tables to display correctly in Markdown format. As well as using Claude to format references, and synthesis some run on sentences to be more concise. 
 
 For Assignment 3, I used Claude to help me format the Mermaid diagrams and imbed them so they would properly display in Github's Markdown format. Claude was used to generate the code for e1_timeout_and_history.py, a1_experiment.txt, and main.tf. The experiment was ran locally on my machine on MacOs using the Terminal and VsCode with Claude and ChatGPT guiding me on how to execute certain terminal commands. Claude was used to format additional references added this week, aswell as formatting the tables. And like assignment 2, Claude was used to help synthesis some run on sentences to be more concise.
+
+For Assignment 4, I used Claude to hep me generate the pseudocode for section 7.1, also the SQL table definition, and the Mermaid sequence diagrams to imbed them so they would properly display in Github's Markdown format. Now new experiments were run this week. Like previous weeks, Claude was occasionally used to hep synthesis run on sentences to be more concise.
 
 ## References
 
@@ -629,11 +1127,11 @@ For Assignment 3, I used Claude to help me format the Mermaid diagrams and imbed
 10. Python Software Foundation. "subprocess: Subprocess management." Python 3 documentation, accessed November 20, 2026. Supports the statement that when a timeout passes, the child process is killed and waited for, and that a timeout exception is raised (Sections 5.2 and 9.2). https://docs.python.org/3/library/subprocess.html
 11. Python Software Foundation. "sqlite3: DB-API 2.0 interface for SQLite databases." Python 3 documentation, accessed November 20, 2026. Supports the description of a disk-based database that keeps saved data after the interpreter restarts, and the note that the module is optional (Decision 2). https://docs.python.org/3/library/sqlite3.html
 12. SQLite. "SQLite Is Transactional." sqlite.org, accessed November 20, 2026. Supports the statement that all changes in a transaction happen completely or not at all, even after a program crash, operating system crash, or power failure (Decision 2). https://sqlite.org/transactional.html
-13. CCNY CSC 59866. "Software Project Design Handbook." Fall 2026, course handout, Chapters 6, 7, and 11 and Appendix A. Supports the Assignment 3 requirements and the decision record, interface contract, and feasibility experiment formats.
+13. CCNY CSC 59866. "Software Project Design Handbook." Fall 2026, course handout, Chapters 6, 7, and 11 and Appendix A. Supports the Assignment 3 and 4 requirements, including the decision record, interface contract, feasibility experiment, data, algorithm, failure, and test specification formats.
 
 ## Supporting media and evidence
 
 - Workflow diagram (Workflow.png). Shows where the reading can go wrong.
-- Context view and architecture view (Mermaid diagrams in Section 4).
+- Context view and architecture view (Mermaid diagrams in Section 4), and the normal and interrupted sequence diagrams (Mermaid diagrams in Section 7.2 and 7.3).
 - Experiment E1 script and output (evidence/e1_timeout_and_history.py and evidence/e1-experiment.txt).
 - Experiment E2 setup, script, and output (evidence/a1-project/main.tf, evidence/run_a1.sh, and evidence/a1-experiment.txt).
