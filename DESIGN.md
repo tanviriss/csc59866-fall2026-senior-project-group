@@ -3,11 +3,11 @@
 **Author:** Zihad Patwary  
 **Course:** CSC 59866  
 **Selected project and option:** 04 CAREER: Approximation-First Telemetry for Hyperscale Networked Systems  
-**Current assignment:** 3
+**Current assignment:** 4
 
 ## Progress note
 
-This version selects merged DDSketch, with averaging and uniform sampling as baselines, and records two decisions. Sections 4 and 5 add the architecture views, component table and fleet quantile contract. Section 9 adds the smallest implementation path and a feasibility experiment, rerun on my laptop: at 512 bytes and 2 KiB per host, collapsing the lowest bins gave p99 errors up to 15,155 percent, while a coarser α stayed within 14.3 and 3.6 percent, so Decision 1 adopts it. Following the Assignment 2 feedback, the exact reference is now exempt from budgets, the scoring and bound check rank conventions are labeled, the 461 bin estimate states its range, and the real operator impact is marked as assumed. Still open: the Alibaba file is not downloaded, and the full grid may take 38 minutes against a 30 minute target.
+No new written feedback arrived on Assignment 3, so I rechecked the Assignment 2 points and added Google's SRE book as documented evidence for the paging steps of the workflow. This version completes Sections 6 to 8, drafts Sections 10 and 11, and refines Section 9. Section 6 defines every record, where it is saved and nine data rules. Section 7 splits answering a fleet quantile into submit, close and answer, so a resent report is recognized by its digest and never counted twice, and commits each setting's results by renaming a finished file, so a killed run resumes with identical results (new rule C5). Section 8 covers six adverse scenarios and three misuse cases. Section 10 specifies tests T3, T7 and T15 and traces every requirement to a test. A desk check matched every example. Still open: the Alibaba download and a 38 minute grid projection.
 
 ## Contents
 
@@ -40,7 +40,7 @@ This version selects merged DDSketch, with averaging and uniform sampling as bas
 
 In one sentence: for an on call engineer reading a fleet dashboard, uneven traffic across hosts makes an averaged fleet p99 wrong, which causes false alarms or missed slowdowns. My project will investigate whether merged quantile sketches, small summaries that hosts can send instead of raw measurements, give a fleet p99 close to the exact answer while using far less memory.
 
-**Current workflow:** Figure 1 shows the steps from measurement to decision as I understand them from the sources in Section 12. I have not watched a real team do this, so the steps are an assumption to confirm.
+**Current workflow:** Figure 1 shows the steps from measurement to decision as I understand them from the sources in Section 12. Two parts are documented. Google's SRE book treats latency as one of four golden signals, says teams page a human when one of them is problematic, and suggests watching the 99th percentile response time, which documents steps 4 and 5. The GOV.UK fix documents averaging in step 3. I have not found a source where an averaged fleet p99 was the number that paged someone, and I have not watched a real team, so that link between the steps stays an assumption.
 
 1. **Record.** Each host times every request it serves.
 2. **Report.** Each host sends a report to the monitoring system on a fixed schedule.
@@ -68,7 +68,8 @@ This is a distributed systems problem because the hosts are separate machines th
 | Many monitoring vendors compute percentiles per host, and combining them across hosts misleads | [Lin and Woo, Datadog, 2025](https://www.datadoghq.com/blog/distribution-metrics/) | Documented, by a vendor that sells the alternative |
 | Public production data exists with a response time for each call and the identity of the container that served it | [Alibaba 2022 microservices trace description](https://github.com/alibaba/clusterdata/tree/master/cluster-trace-microservices-v2022) | Documented |
 | Workloads in a large production deployment follow long tailed distributions | [Winchester et al., 2025](https://arxiv.org/abs/2504.13141) | Documented for load across microservices. Whether the containers of one microservice are uneven is still Assumed and is checked in Section 2 |
-| Engineers follow the five steps in Figure 1 | My reading of the sources | Assumed |
+| Teams page a human when latency, one of four golden signals, is problematic, and the 99th percentile response time is a signal worth watching | [Beyer et al., Google SRE book, Chapter 6](https://sre.google/sre-book/monitoring-distributed-systems/) | Documented for Google's practice. It supports steps 4 and 5 of Figure 1, not my dashboard |
+| An averaged fleet p99 is the number that triggers such a page, as in Figure 1 | My reading of the sources | Assumed |
 
 ![Number line from 0 to 1000 milliseconds. Host A's local p99 is 50 ms and Host B's is 900 ms. The dashboard reports 475 ms, which is 425 ms above the exact fleet p99 of 50 ms. A bar below shows Host A has 99.9 percent of requests and Host B has 0.1 percent.](assets/fleet_p99_gap.png)
 
@@ -96,7 +97,8 @@ The system is a simulator. Its user is me, or anyone repeating the study, acting
 - **Summary:** what a host reports instead of its raw latencies. The four kinds are its local p99 (for averaging), a uniform random sample with the host's request count, a DDSketch, and the full list of latencies (for the exact reference only).
 - **Memory budget:** the bytes one host may use for its summary, counted as 8 bytes per stored latency value and 16 bytes per DDSketch bin, which holds a bin index and a count. DDSketch bins are counted over the occupied range, from the lowest to the highest bin that holds a count, not over the array the package allocates, which grows in chunks of 128 (feasibility experiment F1, Section 9). Python object overhead is not counted, and results will say so.
 - **Traffic skew:** how requests are split across H hosts. Under a skew of s, host i (for i from 1 to H) receives a share of requests proportional to 1 / i^s. A skew of 0 is an even split, and a skew of 2 gives the busiest of 64 hosts about 61 percent of requests.
-- **Requirement IDs:** F means a functional requirement, C a correctness rule and Q a quality target, following the course guide. A numbers are assumptions and T numbers are planned tests.
+- **Requirement IDs:** F means a functional requirement, C a correctness rule and Q a quality target, following the course guide. A numbers are assumptions and T numbers are planned tests. U numbers are data rules (Section 6.4), and S and M numbers are adverse scenarios and misuse cases (Section 8).
+- **Resend:** a host sending the same report again because it never heard back. A resend carries the same digest, a short fingerprint of the report's contents (Section 6.1).
 - **Page decision:** whether the fleet p99 is above 300 ms, the proposed alert threshold from Section 1. A decision flip is a case where an estimate and the exact p99 fall on different sides of 300 ms.
 - **α (alpha):** the relative accuracy setting of a summary that promises a relative error bound. α = 0.01 promises that an answer is within 1 percent of the exact value.
 
@@ -107,16 +109,17 @@ The system is a simulator. Its user is me, or anyone repeating the study, acting
 | F1 | Given latencies, a host count H and a traffic skew, the simulator assigns every request to exactly one host and reports each host's request count. With Alibaba data, a host is one serving container and the split comes from the data | Synthetic: 1,000,000 latencies, H = 16, skew 1. Host counts must sum to 1,000,000 and each host's share must be within 0.1 percentage points of its target share. Alibaba: host counts must equal the row counts per container after filtering | Partitioner assigns host IDs and counts requests per host. T1: 1,000,000 latencies, 16 hosts, check sum and shares. Planned |
 | F2 | Each host builds its summary from its own requests only. The three candidate summaries (local p99, uniform sample, DDSketch) stay within the memory budget. The full list of latencies is the exact scoring reference and is exempt from the budget, as Section 3 states | Give the summary builder one host's partition and confirm it never receives another host's data. Measure each candidate summary at all four budgets and confirm none exceeds its budget | Host builder gets one host's data and a byte budget. T2: the three candidate summaries at all four budgets stay within budget, and the exact reference is not budgeted. Planned |
 | F3 | The coordinator combines the host summaries and answers a fleet quantile q for q = 0.5, 0.9, 0.99 and 0.999. Every answer lists how many hosts and how many requests it covers | Run the ordinary example below and check the returned estimate, host count and request count | Coordinator merges summaries and adds coverage. T3: two host example returns 49.5 to 50.5 ms (49.90 ms in Section 5.2) and 2 of 2 hosts. Planned |
-| F4 | For every run the simulator computes the exact quantile, the estimate and the relative error, and writes one result row per setting with the dataset, method, host count, skew, budget, quantile and random seed | For one quantile, a grid of 2 host counts × 2 budgets × 3 methods × 2 seeds must produce 24 rows. Running the same settings and seeds again must produce identical rows | Run script writes one result row per setting. T4: a 24 setting grid gives 24 rows, identical on rerun. Planned |
+| F4 | For every run the simulator computes the exact quantile, the estimate and the relative error, and writes one result row per setting, method and quantile with the dataset, host count, skew, budget and random seed (Section 6.1) | For one quantile, a grid of 2 host counts × 2 budgets × 2 seeds, with 3 methods each, must produce 24 rows. Running the same settings and seeds again must produce identical rows | Scorer builds 12 rows per setting and the run controller saves them. T4: 8 settings give 24 rows per quantile, identical on rerun. Planned |
 | F5 | The data loader turns raw Alibaba rows into latencies and reports how many rows it dropped and why | On a sample file, the counts of kept rows and dropped rows (negative times, missing container, wrong call type) must add up to the total rows read | Alibaba loader keeps positive times and counts drops by reason. T5: kept plus dropped equals rows read. Planned |
 | C1 | Merging the same host summaries in any order or grouping gives the same merged summary. If a method's merge is documented as lossless, the merged summary must also equal one built from all the data at once | Merge 16 host summaries in three shuffled orders, as a chain and as a pairwise tree, and compare their contents exactly. First planned case: DDSketch with no bin limit, comparing bin counts | Merge step adds bin counts. T6: 16 sketches merged in any order give identical bins. Planned |
-| C2 | No request is lost or counted twice. The merged request count equals the sum of the counts of the hosts it covers | Compare the merged count with the per host counts. Submit host 3's summary twice and confirm the duplicate host ID is rejected and the count is unchanged | Coordinator rejects a repeated host ID. T7: Host B sent twice is rejected, count stays 1,000 and p99 stays 10 ms. Planned |
+| C2 | No request is lost or counted twice. The merged request count equals the sum of the counts of the hosts it covers, even when a host resends its report or sends a second, different one | Compare the merged count with the per host counts. Resend Host B's identical summary: it is acknowledged as already accepted and nothing changes. Send a different summary for Host B: it is rejected as a duplicate host. The count is unchanged in both cases | Coordinator keeps one accepted digest per host (Section 7.1). T7: resend and conflicting report, count stays 1,000 and p99 within 1 percent of 10 ms. Planned |
 | C3 | The simulator never reports a partial fleet answer as complete. If summaries are missing, the answer states the hosts and requests covered. With no summaries, it returns an error and no number | Drop host 3 of 16 and confirm the answer says 15 of 16 hosts and the matching request count. Drop all hosts and confirm an error | Coordinator checks received hosts against the expected list. T8: drop host 3 of 16 and expect "15 of 16 hosts". Planned |
 | C4 | When a summary method documents a relative error bound α and its settings keep that bound in force, every fleet answer it gives is within α of the exact value. An answer outside a documented bound is a defect, not an accuracy result | First planned case, DDSketch with α = 0.01 and no bin limit: run the ordinary example and 100 random synthetic streams. Compare against the bound check reference (the package's rank), not the scoring reference. Any estimate more than 1 percent from it fails, and the result row records which reference was used | Scorer flags answers outside α and labels the reference. T9: DDSketch at α = 0.01 stays within 1 percent on 100 random streams. Planned |
+| C5 | Results survive an interrupted run. Every setting's rows are saved completely once or not at all, and resuming an interrupted grid gives the same results as an uninterrupted run, with no lost, repeated or partial rows | Kill the run after one setting's file is written and before it is committed, rerun, and compare with an uninterrupted run byte for byte. Also kill it by hand at a random point | Run controller writes each setting to a temporary file and renames it (Section 7.3). T15: threshold grid killed at setting 12, 300 rows, identical. Planned |
 | Q1 | Accuracy, proposed: with 64 hosts, skew 1, 8 KiB per host and 10,000,000 synthetic requests, at least one summary method gives a merged fleet p99 with a relative error of at most 1 percent in each of 5 seeds. Section 3 selects merged DDSketch as the method expected to meet it | Run the setting with seeds 1 to 5 and record the largest relative error. A run that crashes or gives no answer counts as a miss | Scorer reports p99 relative error. T10: 64 hosts, 8 KiB, 5 seeds. Target only |
 | Q2 | Memory, proposed: in the Q1 setting, all host summaries together use at most 1 percent of the bytes needed to store every latency | Add the summary bytes across hosts and divide by 8 × N. By my arithmetic the target needs 64 × 8 KiB = 512 KiB against 80 MB, or about 0.7 percent | Summaries report counted bytes. T11: total bytes at most 1 percent of 80 MB. Target only |
-| Q3 | Run time, proposed: the full synthetic grid below finishes within 30 minutes on my laptop | Time one full run of the grid from start to final result file | Run script times the whole grid. T12: all 640 settings under 30 minutes. Target only |
-| Q4 | Answer speed, proposed: with 256 hosts at 32 KiB each, the coordinator combines every summary and returns the fleet p99 in under 1 second on my laptop | Time from the arrival of the last summary to the returned answer, 10 times. Every run must finish in under 1 second. Repeat with twice the synthetic traffic to confirm the time does not depend on the number of requests | Coordinator times each merge. T13: 256 hosts at 32 KiB, 10 runs, each under 1 second. Target only |
+| Q3 | Run time, proposed: the full synthetic grid below finishes within 30 minutes on my laptop | Time one full run of the grid from start to final result file. If the run is interrupted and resumed, add up the time of every session (Section 10.5) | Run script times the whole grid. T12: all 640 settings under 30 minutes. Target only |
+| Q4 | Answer speed, proposed: with 256 hosts at 32 KiB each, the coordinator combines every summary and returns the fleet p99 in under 1 second on my laptop | Time from the first submitted summary to the returned answer, so every merge is counted, 10 times. Every run must finish in under 1 second. Repeat with twice the synthetic traffic to confirm the time does not depend on the number of requests | Coordinator times each merge. T13: 256 hosts at 32 KiB, 10 runs, each under 1 second. Target only |
 | Q5 | Page decision, proposed before testing: the on call engineer is paged when the fleet p99 is above 300 ms. With 64 hosts, skew 1 and 8 KiB per host, on the five threshold cases below (exact fleet p99 of 240, 295, 300, 305 and 360 ms), a method meets Q5 when its estimate gives the same page or no page decision as the exact p99 in every case outside the band 297 to 303 ms, in each of 5 seeds. Inside the band a flip is counted and reported, not failed | For every method, case and seed, record the estimate, its relative error, its summary bytes and whether its decision matches the exact one. Count the flips | Scorer compares each estimate and the exact p99 with the 300 ms threshold. T14: five threshold cases, 5 seeds, every method. Target only |
 
 ### Why each requirement matters
@@ -135,11 +138,13 @@ F rows say what the simulator must do, C rows say what must never be accepted as
 
 **C1, merge order does not change the answer.** Merging the same summaries in any order or grouping gives the same result. In a real fleet, summaries arrive in whatever order the network delivers them, and they are often combined in groups, for example per rack and then per region. If order or grouping changed the result, the same fleet could show two different p99 values for the same minute. For three hosts whose 10 ms bucket holds 5, 3 and 2 requests, every order and every grouping must give 10. A method that fails this gives answers that depend on timing and not on the data.
 
-**C2, no request is lost or counted twice.** The merged count has to equal the sum of what the hosts actually served. Host A has 900 requests, all at 10 ms. Host B has 100 requests: 90 at 10 ms and 10 at 200 ms. That is 1,000 requests and only 10 slow ones, exactly 1 percent, so the true fleet p99 is 10 ms. Now say Host B's summary is counted twice by mistake. The system sees 1,100 requests and 20 slow ones. That is more than 1 percent, so the p99 jumps to 200 ms. A healthy fleet now looks slow and someone is paged for nothing. The check catches it because the count says 1,100 when the hosts served only 1,000, so the duplicate is rejected. This rule also rules out the averaging baseline, which sends one number per host with no count at all and so cannot pass C2.
+**C2, no request is lost or counted twice.** The merged count has to equal the sum of what the hosts actually served. Host A has 900 requests, all at 10 ms. Host B has 100 requests: 90 at 10 ms and 10 at 200 ms. That is 1,000 requests and only 10 slow ones, exactly 1 percent, so the true fleet p99 is 10 ms. Now say Host B's summary is counted twice by mistake. The system sees 1,100 requests and 20 slow ones. That is more than 1 percent, so the p99 jumps to 200 ms. A healthy fleet now looks slow and someone is paged for nothing. The coordinator prevents this by remembering which hosts it has already accepted and a fingerprint of each report: an identical resend, which happens when a reply is lost, is acknowledged without being merged again, and a different second report from the same host is rejected. This rule also rules out the averaging baseline, which sends one number per host with no count at all and so cannot pass C2.
 
 **C3, a partial answer is never passed off as complete.** If summaries are missing, the answer says which part of the fleet it covers, and with no summaries it returns an error. The host most likely to stop reporting is the one in trouble. If host 3 of 16 is overloaded and its summary never arrives, the other 15 can show a healthy p99. Without the label 15 of 16, the engineer trusts a number that leaves out the one host with the problem. With no summaries at all, an answer like 0 ms would look like a perfectly fast fleet, so the system returns an error and no number.
 
 **C4, a promised error bound must hold.** When a method documents an error bound and its settings keep that bound in force, every answer must stay inside it. DDSketch with α = 0.01 promises answers within 1 percent, so for an exact value of 50 ms the estimate must fall between 49.5 and 50.5 ms. An answer of 52 ms is 4 percent off. That is not an accuracy result to plot. It means my code or my use of the package is broken, and no experiment can be trusted until it is fixed. This rule separates a bug from a finding. At the small budgets, where the bound is no longer in force, error is measured under Q1 and is not treated as a defect.
+
+**C5, an interrupted run never leaves wrong results.** The grid takes over half an hour on a laptop, so it will be interrupted by sleep, a closed lid or a crash. If a half written file were read as complete, a setting could be missing or counted twice in every figure, the same way C2 protects a single answer. Say the run dies while saving setting 12 of 25. Afterwards there must be 12 complete settings and nothing else, and after a rerun there must be exactly 25 settings and 300 rows, the same as if nothing had happened.
 
 **Q1, accuracy within 1 percent.** This is the target that decides whether a summary is good enough to act on. Say the true fleet p99 is 280 ms and the alert fires at 300 ms. With 1 percent error the dashboard shows between 277.2 and 282.8 ms, still under 300, so there is no false alarm. Averaging showed 475 ms against a true 50 ms in Section 1, an error of 425 ms. One limit: if the true value is 298 ms, a 1 percent error can show up to 301 ms and fire the alert. Small errors matter only near the threshold. If baseline runs show the target is too easy or impossible, I will revise it and record why in Section 12.
 
@@ -176,7 +181,7 @@ The synthetic grid is 4 host counts × 4 budgets × 4 skew cases × 2 distributi
 |---|---|
 | Host A | 1,000,000 requests: 985,000 at 20 ms and 15,000 at 50 ms. Its local p99 is position 990,000, which is 50 ms |
 | Host B | 1,000 requests: 980 at 100 ms and 20 at 900 ms. Its local p99 is position 990, which is 900 ms |
-| Query | Fleet p99. DDSketch with α = 0.01 and no bin limit |
+| Query | Fleet p99. DDSketch with α = 0.01 and an 8 KiB budget, so a bin cap of 512. The merged sketch occupies 192 bins, so the cap is never reached and the answer is the same as with no bin limit |
 
 | Output | Expected value |
 |---|---|
@@ -191,7 +196,9 @@ The synthetic grid is 4 host counts × 4 budgets × 4 skew cases × 2 distributi
 |---|---|
 | Query q = 1.5 | Rejected with "quantile must be between 0 and 1". No number is returned |
 | Every host summary missing | Error "no host summaries received". No number is returned (C3) |
-| Host B's summary submitted twice | Rejected as a duplicate host ID. The fleet count stays 1,001,000 (C2) |
+| Host B's identical summary resent after a lost reply | Acknowledged as `ALREADY_ACCEPTED` and not merged again. The fleet count stays 1,001,000 (C2) |
+| A second, different summary for Host B | Rejected as `DUPLICATE_HOST`. The fleet count stays 1,001,000 (C2) |
+| The run is killed while saving a setting | No partial results file. Rerunning resumes and finishes with the same results as an uninterrupted run (C5) |
 | Alibaba row whose response time field (rt) is −7 | Not used as a latency. The trace records server side times as negative numbers, so the loader drops the row and counts it under "negative time" (F5) |
 
 ### Assumptions
@@ -290,27 +297,27 @@ The system is one Python program that plays every part of the fleet: the data, t
 
 ### 4.2 Architecture view
 
-![Architecture diagram inside a dashed boundary labeled one Python 3 process on my laptop. A grid.json file is read once by part 1, the run controller. The controller calls part 2, the data source, with load dataset and seed, and sends the setting and fault plan (H, budget, alpha, expected host IDs, for example drop host 3 or send host B twice) to part 5, the coordinator. A local CallGraph slice file, not committed, is read in chunks of one million rows by the data source. The data source passes latencies in milliseconds to part 3, the partitioner. The partitioner passes each partition and its count to part 4, the host builders, drawn as a stack of H boxes in the simulated color, each using the reused ddsketch package. It also passes all latencies to part 6, the exact reference. Host builders send a SummaryEnvelope to the coordinator. The coordinator sends a FleetAnswer or error to part 7, the scorer, which also receives the exact quantile from the exact reference and writes one row to evidence/results.csv on disk. A legend marks parts I build, reused parts, simulated parts and saved state.](assets/architecture_view.png)
+![Architecture diagram inside a dashed boundary labeled one Python 3 process on my laptop. A grid.json file is read once by part 1, the run controller. The controller calls part 2, the data source, with load dataset and seed, and sends the setting and fault plan (H, budget, alpha, expected host IDs, for example drop host 3 or lose the reply to host B) to part 5, the coordinator. A local CallGraph slice file, not committed, is read in chunks of one million rows by the data source. The data source passes latencies in milliseconds to part 3, the partitioner. The partitioner passes each partition and its count to part 4, the host builders, drawn as a stack of H boxes in the simulated color, each using the reused ddsketch package. It also passes all latencies to part 6, the exact reference. Host builders send a SummaryEnvelope to the coordinator. The coordinator checks each envelope's run, host, digest, parameters, count and bytes, merges accepted sketches, and after close sends a FleetAnswer or error to part 7, the scorer, which also receives the exact quantile from the exact reference. Its 12 rows per setting are saved by the run controller as one part file by rename, and all part files become results.csv, with run_log.txt beside them. A legend marks parts I build, reused parts, simulated parts and saved state.](assets/architecture_view.png)
 
-**Figure 4.** Architecture view of one run. Arrows inside the boundary are Python function calls that pass the record named on the arrow. Saved state is drawn as cylinders and lives only on local disk.
+**Figure 4.** Architecture view of one run, updated in Assignment 4 for the retry checks and the protected save. Arrows inside the boundary are Python function calls that pass the record named on the arrow. Saved state is drawn as cylinders and lives only on local disk.
 
 | Part | Responsibility | Talks to, and how | Saved state | Runs where |
 |---|---|---|---|---|
-| 1 Run controller | Reads the grid, runs each setting and seed in order, tells the coordinator which hosts to expect and which reports to drop or repeat for failure cases | Reads grid.json once. Calls 2, and sends each setting to 5 | Reads grid.json. Writes run_log.txt with package versions, seeds and start and end times | The one Python process |
+| 1 Run controller | Reads the grid, runs each setting and seed in order, tells the coordinator which hosts to expect, injects the fault plan, and saves each setting's rows once by rename (Section 7.3) | Reads grid.json once. Calls 2, sends each setting to 5, receives rows from 7 | Reads grid.json. Writes grid.lock, runner.pid, one part file per setting, results.csv, and run_log.txt with package versions, seeds, outcomes and start and end times | The one Python process |
 | 2 Data source | Produces a float array of latencies in ms: synthetic (lognormal or Pareto, seeded) or loaded from the Alibaba slice, keeping rows with rt > 0 and counting dropped rows by reason (F5) | Called by 1. Reads the CallGraph file in chunks. Returns latencies (and container IDs for Alibaba) to 3 | Reads the local CallGraph file. Holds nothing between runs | Same process |
 | 3 Partitioner | Gives every latency exactly one host ID, by traffic skew or by container, and counts requests per host (F1) | Gives host h only partition h and its count. Gives 6 the full array | None | Same process |
 | 4 Host builder, one per host | Builds one summary from its own partition within the byte budget, wraps it in a SummaryEnvelope (F2). Uses the ddsketch package for the DDSketch method | Receives one partition. Sends one envelope to 5 | None. Its sketch lives only until the coordinator has merged it | Same process. A simulated host, not a machine |
-| 5 Coordinator | Checks each envelope against the expected hosts, repeated IDs, α and counts, merges accepted sketches, and answers a quantile with its coverage (F3, C1 to C4) | Receives the setting from 1 and envelopes from 4. Returns a FleetAnswer or error to 7 | In memory for one run: received host IDs, merged sketch, merged count. Discarded after scoring | Same process. Stands in for the monitoring backend |
+| 5 Coordinator | Checks each envelope's run, host, digest, α, count and bytes, recognizes resends, merges accepted sketches, closes the run, and answers a quantile with its coverage (F3, C1 to C4) | Receives the setting from 1 and envelopes from 4. Returns an outcome to each envelope and a FleetAnswer or error to 7 | In memory for one run: status, accepted host IDs with their digests, merged sketch, merged count, rejected and late hosts (Section 6.1). Discarded after scoring | Same process. Stands in for the monitoring backend |
 | 6 Exact reference | Pools all latencies and returns the nearest rank quantile (F4) | Receives the full array from 3. Returns the exact value to 7 | None | Same process |
-| 7 Scorer | Computes relative error, the 300 ms page decision and flip (Q5), checks the α bound (C4), and writes one result row per setting, method, quantile and seed (F4) | Receives from 5 and 6. Appends to results.csv | Writes evidence/results.csv | Same process |
+| 7 Scorer | Computes relative error, the 300 ms page decision and flip (Q5), checks the α bound (C4), and builds one result row per setting, method and quantile (F4, Section 6.1) | Receives from 5 and 6. Returns rows to 1 | None. Part 1 saves its rows | Same process |
 
 ### 4.3 What I build, reuse or simulate
 
 | Kind | Items | Why |
 |---|---|---|
-| Build | Run controller, data source and Alibaba loader, partitioner, host builder wrapper, coordinator checks, exact reference, scorer, averaging and sampling baselines | These parts carry the requirements: coverage, duplicate rejection, scoring and the page decision exist in no package |
+| Build | Run controller with the protected save, data source and Alibaba loader, partitioner, host builder wrapper with the digest, coordinator checks, exact reference, scorer, averaging and sampling baselines | These parts carry the requirements: coverage, resend and duplicate detection, safe saving, scoring and the page decision exist in no package |
 | Reuse | `ddsketch` 3.0.1 for the sketch and its merge, `numpy` for data generation and sorting, the Alibaba 2022 trace for real latencies | Writing my own DDSketch would add a source of bugs without answering the question. A4 is checked by T6 and T9, and F1 already exercised merge and the bin cap |
-| Simulate | Hosts are objects, the network is a function call, a host failure is the controller withholding an envelope, a repeated report is the controller sending it twice | The question is what a summary can represent (A1). Real machines and network timing are out of scope (Section 1) |
+| Simulate | Hosts are objects and the network is a function call. Failures come from the fault plan (Section 6.1): a host failure is an envelope withheld, a lost reply is the same envelope sent again, a conflicting report is a second envelope with different content, a late report is one delivered after close, and a crash is the controller stopping itself between writing and committing a result file | The question is what a summary can represent (A1). Real machines and network timing are out of scope (Section 1) |
 
 ### 4.4 Tracing one request: the ordinary example
 
@@ -320,13 +327,13 @@ This trace follows the fleet p99 query for the Section 2 ordinary example, at 8 
 2. **Data source** returns 1,001,000 latencies: 985,000 at 20 ms, 15,000 at 50 ms, 980 at 100 ms and 20 at 900 ms.
 3. **Partitioner** gives host 0 (Host A) its 1,000,000 latencies and host 1 (Host B) its 1,000, and passes all 1,001,000 to the exact reference.
 4. **Host builders** each build a DDSketch with α = 0.01 and cap 512 and send an envelope: host 0 with count 1,000,000, host 1 with count 1,000.
-5. **Coordinator** accepts both envelopes (expected, not repeated, same α, counts match), merges them, and answers 49.90 ms covering 2 of 2 hosts and 1,001,000 requests. The merged sketch occupies 192 bins, 3,072 bytes.
+5. **Coordinator** accepts both envelopes (right run, expected host, digest verified, not already accepted, same α, counts match, within budget), merges them, and answers 49.90 ms covering 2 of 2 hosts and 1,001,000 requests. The merged sketch occupies 192 bins, 3,072 bytes.
 6. **Exact reference** returns 50 ms, position 990,990 of the sorted list.
 7. **Scorer** records a relative error of 0.19 percent, inside the 1 percent bound, and no page, matching the exact decision. Averaging, scored in the same row set, reports 475 ms and pages.
 
 Steps 4 to 6 were run with the package to get these numbers. The other steps describe code still to be written.
 
-**A design choice in this path:** the coordinator rejects a repeated host ID instead of trusting the counts to reveal a duplicate. Sending Host B twice leaves the p99 at 49.90 ms in this example, because Host B is so small, so an accuracy check would not notice. Only the merged count changes, from 1,001,000 to 1,002,000. Checking IDs catches the duplicate at the point where it enters, whether or not it moves the answer, which is what C2 requires.
+**A design choice in this path:** the coordinator checks every report's host ID and fingerprint instead of trusting the counts to reveal a duplicate. Merging Host B twice would leave the p99 at 49.90 ms in this example, because Host B is so small, so an accuracy check would not notice. Only the merged count would change, from 1,001,000 to 1,002,000. Checking identity catches the duplicate at the point where it enters, whether or not it moves the answer, which is what C2 requires. Assignment 4 refines this: an identical resend is acknowledged as already accepted, and only a different second report is rejected (Section 7.5).
 
 ## 5 Component design and interfaces
 
@@ -334,19 +341,19 @@ Steps 4 to 6 were run with the package to get these numbers. The other steps des
 
 | Component | Responsible for | Not responsible for | Main input | Main output | Requirements |
 |---|---|---|---|---|---|
-| Run controller | Order of runs, seeds, fault plan, run log | Any statistics | grid.json | Setting records, run_log.txt | F4, Q3 |
+| Run controller | Order of runs, seeds, fault plan, run log, protected save and resume | Any statistics | grid.json | Setting records, part files, results.csv, run_log.txt | F4, Q3, C5 |
 | Data source | Producing clean latencies in ms and counting dropped rows | Deciding hosts | Dataset name, seed, file path | Latency array, drop counts | F5, A3 |
 | Partitioner | One host per latency, request count per host | Summaries | Latency array, H, skew | H partitions with counts | F1 |
 | Host builder | One summary per host within budget, filling the envelope honestly | Merging, knowing other hosts | One partition, method, α, bin cap | SummaryEnvelope | F2 |
-| Coordinator | Accepting or rejecting envelopes, merging, answering with coverage | Knowing the exact answer | Setting, envelopes, q | FleetAnswer or error | F3, C1, C2, C3, C4 |
+| Coordinator | Accepting, acknowledging resends or rejecting envelopes, merging, closing, answering with coverage | Knowing the exact answer or the true host counts | Setting, envelopes, q | Outcomes, FleetAnswer or error | F3, C1, C2, C3, C4 |
 | Exact reference | Nearest rank quantile of all data | Summaries | All latencies, q | Exact value | F4 |
-| Scorer | Error, page decision, bound check, result rows | Changing any answer | FleetAnswer, exact value | Rows in results.csv | F4, C4, Q1, Q5 |
+| Scorer | Error, page decision, bound check, result rows | Changing any answer, saving files | FleetAnswer, exact value | 12 ResultRows per setting | F4, C4, Q1, Q5 |
 
 ### 5.2 Interface contract: answer a fleet quantile
 
 This is the critical operation: it produces the only number the on call engineer would see. It implements **F3** (one fleet answer with coverage), **C2** (no request lost or counted twice), **C3** (a partial answer is never complete) and **C4** (a promised bound holds).
 
-**Operation:** `Coordinator.answer(setting, envelopes, q) → FleetAnswer or error`
+**Operations:** Assignment 4 splits the single call into three, so a report can be answered as it arrives and a resend can be recognized. `Coordinator(setting, method)` creates the run, `submit(envelope) → outcome` checks and merges one report, `close()` stops accepting reports, and `answer(q) → FleetAnswer or error` reads the result. Section 7.1 gives the pseudocode and Section 6.1 the full records.
 
 **Input records:**
 
@@ -355,12 +362,15 @@ This is the critical operation: it produces the only number the on call engineer
 | `setting.expected_hosts` | Set of host IDs the run expects. Integers 0 to H − 1 for synthetic data | {0, 1} |
 | `setting.alpha` | Float in (0, 1), shared by every host in the run (Decision 1) | 0.01 |
 | `setting.bin_cap` | Integer, budget in bytes divided by 16 | 512 |
-| `envelope.host_id` | One ID from `expected_hosts` | 0 |
+| `envelope.run_id` | Setting key and method. Must match the run | `d7bf81687f:ddsketch` |
+| `envelope.host_id` | One ID from `expected_hosts`. Alibaba container names are mapped to integers by the partitioner (Section 6.1, HostMap) | 0 |
+| `envelope.attempt` | Integer ≥ 1, logged only | 1 |
 | `envelope.request_count` | Integer ≥ 0, the number of requests the host summarized | 1,000,000 |
-| `envelope.method` | "ddsketch", "sample" or "local_p99" | "ddsketch" |
+| `envelope.method` | "ddsketch" or "sample". The local p99 baseline sends no envelope (see Resolved below) | "ddsketch" |
 | `envelope.alpha`, `envelope.bin_cap` | Must equal the setting | 0.01, 512 |
-| `envelope.bytes_used` | Occupied bins × 16, at most the budget | 752 (47 bins) |
-| `envelope.sketch` | The host's sketch object | DDSketch with 1,000,000 values |
+| `envelope.bytes_claimed` | Occupied bins × 16 as the host reports it. Logged only: the coordinator recomputes it | 752 (47 bins) |
+| `envelope.digest` | 12 hexadecimal characters fingerprinting the summary (Section 6.1) | `312c07e9e5c0` |
+| `envelope.summary` | The host's sketch object, or its sample | DDSketch with 1,000,000 values |
 | `q` | Float, 0 < q < 1 | 0.99 |
 
 **Output record, FleetAnswer:**
@@ -374,70 +384,481 @@ This is the critical operation: it produces the only number the on call engineer
 | `complete` | True only when `missing_hosts` is empty | true |
 | `alpha` | The bound the estimate carries | 0.01 |
 | `rejected` | List of (host_id, reason) for envelopes refused | [] |
+| `late_hosts` | Hosts whose report arrived after `close()` | [] |
+| `status` | "CLOSED" for every scored answer | "CLOSED" |
+| `lowest_uncollapsed_ms` | Value of the lowest bin with its own count, so the scorer knows whether the bound applies at q | 19.89 |
 
-**State changes:** for one run the coordinator holds the set of accepted host IDs, one merged sketch created with the run's α and bin cap, and the merged count. Each envelope is checked on its own. An accepted envelope adds its host ID, merges its sketch and adds its count. A rejected envelope changes nothing and is listed in `rejected`. `answer` reads the state and does not change it, so asking for p50 and p99 from the same merge gives consistent coverage. The state is discarded after the scorer writes its rows.
+**State changes:** for one run the coordinator holds a status (OPEN or CLOSED), a map from each accepted host ID to its digest, one merged sketch created with the run's α and bin cap, and the merged count. Each envelope is checked on its own. An accepted envelope adds its host ID and digest, merges its sketch and adds its count, all three together. A resend with the stored digest changes nothing. A rejected envelope changes nothing except being listed in `rejected`. After `close()`, reports are listed in `late_hosts` and never merged. `answer` reads the state and does not change it, so asking for p50 and p99 from the same merge gives consistent coverage. The state is discarded after the scorer writes its rows.
 
-**Checks, in order, and errors:**
+**Checks in `submit`, in order, and outcomes:**
+
+| Order | Condition | Outcome | Requirement |
+|---|---|---|---|
+| 1 | `run_id` differs from the run | Rejected, `WRONG_RUN` | U8 |
+| 2 | Run already closed | `LATE_AFTER_CLOSE`, listed in `late_hosts`, not merged | C3, S4 |
+| 3 | Host ID not in `expected_hosts` | Rejected, `UNKNOWN_HOST` | C2 |
+| 4 | Recomputed digest differs from `envelope.digest` | Rejected, `DIGEST_MISMATCH` | C2, M1 |
+| 5 | Host already accepted with the same digest | `ALREADY_ACCEPTED`, nothing changes. Not a rejection | C2, U3 |
+| 6 | Host already accepted with a different digest | Rejected, `DUPLICATE_HOST` | C2, U2 |
+| 7 | α or bin cap differ from the setting (both are empty for the sample method) | Rejected, `PARAMETER_MISMATCH`. The package itself would raise an error on this DDSketch merge | Decision 1, U5 |
+| 8 | `request_count` differs from the sketch's own count, or for a sample is smaller than the number of sampled values | Rejected, `COUNT_MISMATCH` | C2, M1 |
+| 9 | Recomputed summary bytes above the budget: occupied bins × 16, or 8 per sampled value | Rejected, `BUDGET_EXCEEDED` | F2 |
+| 10 | None of the above | `ACCEPTED`: merge, add count, store digest | C2, U4 |
+
+The digest is checked before the duplicate test so that a host cannot pass a different summary off as a resend. The parameter, count and budget checks come after it because a true resend of an accepted envelope has already passed them.
+
+**Checks in `answer`:**
 
 | Order | Condition | Result | Requirement |
 |---|---|---|---|
 | 1 | q ≤ 0 or q ≥ 1 | Error `QUANTILE_OUT_OF_RANGE`, no number | Section 2 unsuccessful cases |
-| 2 | Host ID not in `expected_hosts` | Envelope rejected, `UNKNOWN_HOST` | C2 |
-| 3 | Host ID already accepted | Envelope rejected, `DUPLICATE_HOST` | C2 |
-| 4 | α or bin cap differ from the setting | Envelope rejected, `PARAMETER_MISMATCH`. The package itself would raise an error on this merge | Decision 1 |
-| 5 | `request_count` differs from the sketch's own count | Envelope rejected, `COUNT_MISMATCH` | C2 |
-| 6 | `bytes_used` above the budget | Envelope rejected, `BUDGET_EXCEEDED` | F2 |
-| 7 | No envelope accepted | Error `NO_SUMMARIES`, no number | C3 |
-| 8 | Some expected hosts missing | Answer returned with `complete` false and `missing_hosts` listed | C3 |
+| 2 | No envelope accepted | Error `NO_SUMMARIES`, no number | C3 |
+| 3 | Some expected hosts missing | Answer returned with `complete` false and `missing_hosts` listed | C3, U6 |
 
-**Concrete examples.** Examples 1, 2 and 4 were run with ddsketch 3.0.1. The others follow from the rules above.
+**Concrete examples.** Example 4 was run with ddsketch 3.0.1 in Assignment 3, and examples 1, 2, 7, 8 and 9 in the Section 9.5 desk check. The others follow from the rules above.
 
 | # | Input | Expected result | State after |
 |---|---|---|---|
 | 1 | Ordinary example: Host A (ID 0, 1,000,000) and Host B (ID 1, 1,000), α = 0.01, cap 512, q = 0.99 | 49.90 ms, 2 of 2 hosts, 1,001,000 requests, complete. Exact is 50 ms, error 0.19 percent | Accepted {0, 1}, count 1,001,000 |
-| 2 | Example 1, then Host B's envelope again | Second copy rejected `DUPLICATE_HOST`. Answer unchanged at 49.90 ms and 1,001,000. Without the check the count would read 1,002,000 | Unchanged |
+| 2 | Example 1, then Host B's identical envelope again (attempt 2, after a lost reply) | `ALREADY_ACCEPTED`. Answer unchanged at 49.90 ms and 1,001,000. Without the check the count would read 1,002,000 | Unchanged |
 | 3 | 16 expected hosts, host 3 withheld by the fault plan, 10,000,000 requests split evenly | Answer with 15 of 16 hosts, 9,375,000 requests, `complete` false, `missing_hosts` [3] | Accepted 15 IDs |
 | 4 | An envelope with α = 0.036 sent to a run with α = 0.01 | Rejected `PARAMETER_MISMATCH`. Merging it directly raised "Cannot merge two DDSketches with different parameters" | Unchanged |
 | 5 | Example 1 with q = 1.5 | Error `QUANTILE_OUT_OF_RANGE`, no number | Unchanged |
 | 6 | No envelopes | Error `NO_SUMMARIES`, no number | Empty |
+| 7 | Example 2, then a different envelope for Host B: 1,960 × 100 ms and 40 × 900 ms, digest `feac11a7cc54` | Rejected `DUPLICATE_HOST`. Answer unchanged | `rejected` [(1, DUPLICATE_HOST)] |
+| 8 | Host A accepted, `close()`, then Host B | `LATE_AFTER_CLOSE`. Answer 49.90 ms, 1 of 2 hosts, 1,000,000 requests, `complete` false, `late_hosts` [1] | Accepted {0}, late [1] |
+| 9 | Host B's envelope with `request_count` changed to 10,000 | Rejected `DIGEST_MISMATCH`. With the digest recomputed to match: `COUNT_MISMATCH` | Unchanged |
 
-**Still being worked out:**
+**Resolved in Assignment 4:**
 
-- **Rank definition, now settled.** Error and page decisions use the nearest rank scoring reference, and C4 uses the package's rank as a separate bound check reference (Section 2 terms). The contract examples above report error against the scoring reference.
-- **Host IDs for Alibaba data.** Containers have string IDs, so `host_id` may need to be a string, mapped to integers by the partitioner.
-- **Envelopes for the baselines.** The local p99 baseline sends no count by definition, so it cannot pass check 5. It will bypass the coordinator and be scored directly, labeled as failing C2, but the exact path is not designed yet.
-- **Byte count.** `bytes_used` uses the occupied bin range (Section 2). Whether the coordinator recomputes it instead of trusting the host is open. Recomputing is safer and cheap.
-- **Late reports.** All envelopes arrive before `answer` is called. A report arriving after the answer is out of scope until Section 8.
+- **Rank definition.** Error and page decisions use the nearest rank scoring reference, and C4 uses the package's rank as a separate bound check reference (Section 2 terms). The result row stores both (Section 6.1).
+- **Host IDs for Alibaba data.** The partitioner maps container names to integers through a HostMap, so `host_id` stays an integer (Section 6.1).
+- **Envelopes for the baselines.** The local p99 baseline has no envelope. The scorer computes it from the delivered partitions and marks its rows `c2_capable` false (Section 7.2).
+- **Byte count.** The coordinator recomputes occupied bytes, and the host's claim is only logged (check 9).
+- **Late reports.** `close()` ends the run. A later report gets `LATE_AFTER_CLOSE` and is listed but never merged (check 2, Section 8, S4).
+
+**Still being worked out:** whether a missing host should be retried before `close()` instead of the answer being labeled partial at once. In the simulator the fault plan decides, so the question matters only for a real deployment.
 
 ## 6 Data structure design
 
-*Not due yet. To be completed in Assignment 4.*
+This section names every record the simulator creates, what each field holds, where it lives and which part owns it. The samples use the ordinary example from Section 2 unless a row says otherwise. Digests, byte counts and answers come from the desk check in Section 9.5, and setting keys from the hashing rule below, so none of them are invented.
+
+### 6.1 Records and fields
+
+**RunSetting**, one per setting of the grid. Created by the run controller from grid.json.
+
+| Field | Type and rule | Sample |
+|---|---|---|
+| `setting_key` | String, the first 10 hexadecimal characters of the SHA-256 hash of the key fields below that have a value, written as JSON with sorted keys and no spaces. Empty fields are left out, so a synthetic setting's key does not change when a field it does not use is added. Same fields always give the same key | `d7bf81687f` (ordinary example). The Q1 setting with seed 1 is `02c4586649` |
+| `dataset`, `dist` | "synthetic", "alibaba" or "ordinary_example"; "lognormal", "pareto", "alibaba" or "fixture" | "ordinary_example", "fixture" |
+| `N` | Integer > 0, total latencies in the setting. Empty for Alibaba, where the count comes from the file after filtering | 1,001,000 |
+| `H` | Integer, one of 2 (fixtures), 4, 16, 64, 256 | 2 |
+| `skew` | Float 0, 1 or 2, or "slow_small", or "fixture" | "fixture" |
+| `budget_bytes` | Integer, one of 512, 2,048, 8,192, 32,768 | 8,192 |
+| `seed` | Integer, 1 to 5 (0 for fixtures) | 0 |
+| `target_p99_ms` | Float, one of 240, 295, 300, 305, 360 for the Q5 threshold cases, empty otherwise. When set, every latency is multiplied by one constant so the exact p99 equals it (Section 2) | Empty. A threshold case looks like 295 |
+| `source` | String, Alibaba only: the 3 minute file name and the microservice used. Empty for synthetic data | Empty |
+| `bin_cap`, `alpha` | Derived, not key fields: budget / 16, and α from Decision 1 | 512, 0.01 |
+| `fault_plan` | List of delivery actions (below). A key field when not empty, so a fault test never shares a key with a clean run | Empty |
+| `expected_hosts` | Derived: set of integer host IDs, 0 to H − 1 | {0, 1} |
+
+Key fields: `dataset`, `dist`, `N`, `H`, `skew`, `budget_bytes`, `seed`, `target_p99_ms`, `source` and `fault_plan`. Derived fields are left out of the key because they follow from these.
+
+**FaultPlan**, one per setting, empty for ordinary grid runs. Read from grid.json with the setting. Each entry is an action on one host's envelope.
+
+| Action | Effect | Sample |
+|---|---|---|
+| `drop(host)` | The envelope is never delivered | `drop(3)` in contract example 3 |
+| `lose_reply(host)` | The envelope is delivered and processed, but the outcome is not returned, so the host resends the same envelope with attempt + 1 | `lose_reply(1)` in Figure 7 |
+| `alter(host, field, value)` | A second envelope for the host with different content | `alter(1, requests, 2000)` in T7 |
+| `deliver_late(host)` | The envelope is delivered after `close()` | `deliver_late(1)` in Section 8 |
+| `kill_before_commit=k` | Not a setting field but a command line option, `--fault kill_before_commit=k`: the process exits after writing setting k's temporary file and before renaming it. Because it is not in the key, the resumed results can be compared byte for byte with a clean run | `--fault kill_before_commit=12` in T15 |
+
+**Partition and HostLedger**, one per host. Created by the partitioner. The ledger is the true request count per host, used by tests to check C2, and never shown to the coordinator, because a real monitoring backend would not have it.
+
+| Field | Type and rule | Sample (Host B) |
+|---|---|---|
+| `host_id` | Integer 0 to H − 1 | 1 |
+| `latencies` | Float array in ms, every value > 0 | 980 × 100.0 and 20 × 900.0 |
+| `request_count` | Integer, the array length. Counts over all hosts sum to N | 1,000 |
+
+**HostMap**, Alibaba data only. Created by the partitioner. Resolves the Section 5.2 open item on string IDs: containers are sorted by name and numbered from 0, so `host_id` stays an integer everywhere else.
+
+| Field | Type and rule | Sample |
+|---|---|---|
+| `container_id` | String from the trace | a container name from the slice |
+| `host_id` | Integer, position in the sorted list of containers | 0 |
+
+**SummaryEnvelope**, one per delivery attempt. Created by a host builder.
+
+| Field | Type and rule | Sample (Host B, first attempt) |
+|---|---|---|
+| `run_id` | String, `setting_key` + ":" + method. An envelope for another run is rejected | `d7bf81687f:ddsketch` |
+| `host_id` | Integer in `expected_hosts` | 1 |
+| `attempt` | Integer ≥ 1, increases on every resend. Logged only, never used to decide | 1 |
+| `method` | "ddsketch" or "sample". The local p99 baseline has no envelope (Section 5.2) | "ddsketch" |
+| `request_count` | Integer ≥ 0 | 1,000 |
+| `alpha`, `bin_cap` | Must equal the setting. Empty for "sample" | 0.01, 512 |
+| `bytes_claimed` | Integer, what the host says it used. Logged only, because the coordinator recomputes it | 1,776 (111 bins) |
+| `digest` | String, 12 hexadecimal characters: SHA-256 of α, bin cap, request count, zero count and the sorted list of (bin index, count) pairs. For "sample", of the sorted sample and the count. Two envelopes with the same digest carry the same summary | `c7b6023ff119` |
+| `summary` | The host's sketch, or its sample for the "sample" method | DDSketch with 1,000 values |
+
+**CoordinatorState**, one per run (setting and method), in memory only. Owned by the coordinator.
+
+| Field | Type and rule | Sample after Figure 7 |
+|---|---|---|
+| `status` | "OPEN" or "CLOSED". Moves only from OPEN to CLOSED | "CLOSED" |
+| `accepted` | Map from host ID to digest. At most one entry per host | {0: `312c07e9e5c0`, 1: `c7b6023ff119`} |
+| `merged` | Capped DDSketch with the run's α and bin cap, or a merged weighted sample | 192 bins over its occupied range |
+| `merged_count` | Integer, the sum of accepted request counts | 1,001,000 |
+| `rejected` | List of (host ID, code) | [(1, DUPLICATE_HOST)] in T7 |
+| `late` | List of host IDs that arrived after close | [] |
+
+**FleetAnswer**: the Section 5.2 output, with three fields added in this assignment: `status` (always "CLOSED" when scored), `late_hosts`, and `lowest_uncollapsed_ms`, the value of the lowest bin that still has its own count (19.89 ms in the ordinary example), so the scorer can tell whether the bound applies to the asked quantile.
+
+**ResultRow**, one per setting, method and quantile, so 3 methods × 4 quantiles = 12 rows per setting. Created by the scorer. This answers the Assignment 3 open question about where the bound flag and represented range go.
+
+| Field group | Fields | Sample (ordinary example, DDSketch, q = 0.99) |
+|---|---|---|
+| Key | `setting_key`, `method`, `q` | `d7bf81687f`, "ddsketch", 0.99 |
+| Setting copy | `dataset`, `dist`, `N`, `H`, `skew`, `budget_bytes`, `seed`, `alpha`, `bin_cap` | "ordinary_example", "fixture", 1,001,000, 2, "fixture", 8,192, 0, 0.01, 512 |
+| Answer | `estimate_ms`, `hosts_covered`, `hosts_expected`, `requests_covered`, `complete`, `missing_hosts`, `rejected`, `late_hosts` | 49.90, 2, 2, 1,001,000, true, "", "", "" |
+| Scoring | `exact_ms` (scoring reference), `rel_error_pct`, `bound_ref_ms` (bound check reference), `bound_applies`, `within_bound`, `lowest_uncollapsed_ms` | 50.0, 0.19, 50.0, true, true, 19.89 |
+| Decision (Q5) | `page_exact`, `page_estimate`, `flip`, `in_band` | false, false, false, false |
+| Cost | `summary_bytes_total`, `summary_bytes_max_host`, `merge_seconds` | 2,528, 1,776, measured at run time |
+| Provenance | `schema_version`, `status`, `c2_capable`, `grid_hash`, `code_version` | 1, "OK", true, hash of grid.json, Git commit |
+
+`status` is "OK" or an error code such as `NO_SUMMARIES`, in which case the answer and scoring fields are empty, never 0. `c2_capable` is false only for the local p99 baseline.
+
+**DropCounts**, one per Alibaba file. Created by the data source (F5).
+
+| Field | Type and rule | Sample |
+|---|---|---|
+| `rows_read` | Integer | measured when the file is loaded |
+| `kept` | Integer, rows with rt > 0, a container and the chosen call type | measured |
+| `dropped_by_reason` | Map of reason to integer: "negative time", "missing container", "wrong call type", "zero time" | measured |
+| Rule | `kept` + sum of `dropped_by_reason` = `rows_read` | checked by T5 |
+
+### 6.2 Relationships
+
+![Diagram of the records. grid.json, saved on disk and committed, gives one to many RunSetting records. Each RunSetting has one FaultPlan and is split into H Partition and HostLedger records. Each partition gives one or more SummaryEnvelope attempts. Many envelopes feed one CoordinatorState per setting and method, held in memory. The coordinator gives one FleetAnswer per quantile. A FleetAnswer and the exact value make a ResultRow. Twelve result rows are written to one part file per setting, and all part files are combined into results.csv, committed to Git. grid.lock, runner.pid and run_log.txt sit on disk beside them.](assets/data_records.png)
+
+**Figure 6.** The records and their relationships. Blue records are created by my code, orange ones are simulated inputs or messages, and grey cylinders are saved on local disk.
+
+- One grid has many settings, and one setting has one fault plan and H partitions.
+- One partition gives one or more envelope attempts. Only one per host can be accepted.
+- One setting and one method share one coordinator state, which gives one answer per quantile.
+- One setting gives exactly one part file of 12 rows. results.csv is derived from the part files and can always be rebuilt from them.
+
+### 6.3 Persistence and ownership
+
+| Record | Lives in | Created and changed by | Lifetime | In Git |
+|---|---|---|---|---|
+| grid.json | `config/` | Me, by hand | Until the grid changes | Yes |
+| RunSetting, FaultPlan | Memory | Run controller | One setting | No |
+| Partition, HostLedger, HostMap | Memory. HostMap is also written to `data/host_map.csv` | Partitioner | One setting | No, it holds trace data |
+| SummaryEnvelope | Memory | Host builder creates it. Nobody changes it | Until the coordinator returns an outcome | No |
+| CoordinatorState | Memory | Coordinator only | One setting and method, discarded after scoring | No |
+| FleetAnswer | Memory | Coordinator | Until scored | No |
+| ResultRow | `out/<grid_hash>/parts/<setting_key>.csv` | Scorer creates. Run controller saves | Permanent, never edited | Only through results.csv |
+| results.csv | `out/<grid_hash>/results.csv`, copied to `evidence/` | Run controller rebuilds it at the end | Rebuilt on every finish | Yes, the copy in `evidence/` |
+| grid.lock | `out/<grid_hash>/` | Run controller, written once | Life of the output folder | No |
+| runner.pid | `out/<grid_hash>/` | Run controller, created on start and removed on finish | One process | No |
+| run_log.txt | `out/<grid_hash>/`, copied to `evidence/` | Run controller, append only | Permanent | Yes, the copy |
+| Alibaba file | `data/`, ignored by Git | Me, by hand | Until deleted | No, no license (Section 2) |
+
+Nothing in memory survives a crash, and nothing needs to: a setting is recomputed from grid.json and its seed, so the only state worth protecting is the part files. Section 7.3 explains how they are protected.
+
+### 6.4 Uniqueness and correctness rules
+
+| ID | Rule | Enforced by | Requirement |
+|---|---|---|---|
+| U1 | `setting_key` is unique within a grid. Two settings with identical fields are one setting | Run controller refuses a grid with a repeated key | F4 |
+| U2 | Within a run, at most one envelope per host ID is accepted | Coordinator, `accepted` map | C2 |
+| U3 | An envelope whose run ID, host ID and digest match an accepted one changes nothing and returns `ALREADY_ACCEPTED` | Coordinator | C2 |
+| U4 | `merged_count` equals the sum of accepted request counts and the merged sketch's own count | Coordinator. Checked by T7 | C2 |
+| U5 | Every accepted envelope has the run's α and bin cap | Coordinator | Decision 1 |
+| U6 | `hosts_covered` + number of `missing_hosts` = `hosts_expected`, and `complete` is true only when nothing is missing | Coordinator | C3 |
+| U7 | (`setting_key`, `method`, `q`) appears once in results.csv. A part file is either complete or absent | Run controller, by renaming a finished temporary file, and by checking every committed part on resume (12 rows, matching key, no repeated pair) | C5 |
+| U8 | All rows in one results.csv share one `grid_hash` and one `code_version` | grid.lock check on start | C5, F4 |
+| U9 | `kept` + dropped rows = rows read | Data source | F5 |
 
 ## 7 Algorithm design and execution
 
-*Not due yet. To be completed in Assignment 4.*
+The critical operation is answering a fleet quantile (Section 5.2), and the correctness rule it must protect is **C2: no request is lost or counted twice**, together with C3 (a partial answer says so). The rule is at risk whenever two activities overlap: a resent report arriving after the first one was already merged, a report arriving after the answer was closed, or the program being killed while it saves results. Section 7.1 gives the coordinator, 7.2 the per setting run, 7.3 the protected save, and 7.4 to 7.6 trace the normal and interrupted sequences.
+
+### 7.1 Coordinator: submit, close, answer
+
+```text
+constant BYTES_PER_BIN = 16
+
+function digest(summary, alpha, bin_cap, request_count):
+    pairs = sorted list of (bin_index, bin_count) for every nonzero bin   # sorted sample for "sample"
+    text  = canonical JSON of {alpha, bin_cap, request_count, zero_count, pairs}
+    return first 12 hex characters of SHA256(text)
+
+function occupied_bytes(sketch):
+    if sketch has no counts: return 0
+    return (highest_nonzero_bin - lowest_nonzero_bin + 1) * BYTES_PER_BIN
+
+function summary_bytes(summary):
+    if summary is a sketch: return occupied_bytes(summary)
+    else:                   return 8 * size(summary)              # 8 bytes per sampled value
+
+class Coordinator:
+    create(setting, method):
+        run_id   = setting.setting_key + ":" + method
+        method   = method                                         # "ddsketch" or "sample"
+        expected = setting.expected_hosts
+        budget   = setting.budget_bytes
+        alpha    = setting.alpha;  bin_cap = setting.bin_cap      # both empty for "sample"
+        status   = OPEN
+        accepted = empty map host_id -> digest
+        if method == "ddsketch": merged = new capped DDSketch(alpha, bin_cap)
+        else:                    merged = new empty weighted sample   # (value, weight) pairs
+        merged_count = 0
+        rejected = empty list;  late = empty list
+
+    submit(env) -> outcome:
+        if env.run_id != run_id:            return reject(env, WRONG_RUN)
+        if status == CLOSED:                append env.host_id to late; return LATE_AFTER_CLOSE
+        if env.host_id not in expected:     return reject(env, UNKNOWN_HOST)
+        d = digest(env.summary, env.alpha, env.bin_cap, env.request_count)
+        if d != env.digest:                 return reject(env, DIGEST_MISMATCH)
+        if env.host_id in accepted:
+            if accepted[env.host_id] == d:  return ALREADY_ACCEPTED          # a retry: change nothing
+            else:                           return reject(env, DUPLICATE_HOST)
+        if env.alpha != alpha or env.bin_cap != bin_cap:
+                                            return reject(env, PARAMETER_MISMATCH)
+        if method == "ddsketch" and round(env.summary.count) != env.request_count:
+                                            return reject(env, COUNT_MISMATCH)
+        if method == "sample" and env.request_count < size(env.summary):
+                                            return reject(env, COUNT_MISMATCH)
+        if summary_bytes(env.summary) > budget:
+                                            return reject(env, BUDGET_EXCEEDED)
+        # accept step: build the new state aside, then switch to it in one assignment
+        candidate = copy of merged
+        if method == "ddsketch": candidate.merge(env.summary)     # adds bin counts
+        else: add each sampled value with weight env.request_count / size(env.summary)
+        # if anything above raises, nothing below runs and the state is unchanged
+        merged = candidate
+        merged_count = merged_count + env.request_count
+        accepted[env.host_id] = d
+        return ACCEPTED
+
+    reject(env, code):
+        append (env.host_id, code) to rejected       # the only change a rejection makes
+        return code
+
+    close():
+        status = CLOSED              # from now on no envelope can change the answer. Calling it twice is harmless
+
+    answer(q) -> FleetAnswer or error:
+        if not (0 < q < 1):     return error QUANTILE_OUT_OF_RANGE
+        if accepted is empty:   return error NO_SUMMARIES
+        missing = sorted(expected - keys(accepted))
+        return FleetAnswer(estimate_ms = merged.quantile(q),
+                           hosts_covered = size(accepted), hosts_expected = size(expected),
+                           requests_covered = merged_count, missing_hosts = missing,
+                           complete = (missing is empty), status = status,
+                           alpha = alpha,
+                           lowest_uncollapsed_ms = value of merged's lowest bin (empty for "sample"),
+                           rejected = rejected, late_hosts = late)
+```
+
+Each check reads only the envelope and the current state, so the order in which hosts arrive does not matter. Merging adds bin counts, which gives the same bins in any order (C1, confirmed in F1). The digest is recomputed by the coordinator, so a host cannot make a different summary look like a retry.
+
+### 7.2 One setting
+
+```text
+function run_setting(setting) -> list of 12 result rows:
+    data          = data_source.load(setting.dataset, setting.dist, setting.N, setting.seed, setting.source)
+    if setting.target_p99_ms is set:                                       # Q5 threshold cases
+        data = data * (setting.target_p99_ms / nearest_rank(data, 0.99))   # order kept, exact p99 = target
+    parts, ledger = partitioner.split(data, setting.H, setting.skew, setting.seed)
+    exact         = {q: nearest_rank(data, q) for q in QUANTILES}           # scoring reference
+    bound_ref     = {q: package_rank(data, q) for q in QUANTILES}           # bound check reference
+    rows = []
+    for method in ["ddsketch", "sample"]:
+        coord = Coordinator(setting, method)
+        # one envelope per host in host order; drop() removes one, alter() appends a second, different one
+        for env in envelopes_in_delivery_order(parts, method, setting.fault_plan):
+            outcome = coord.submit(env)
+            log(setting.setting_key, method, env.host_id, env.attempt, outcome)
+            if lose_reply(env.host_id) in setting.fault_plan and env.attempt == 1:
+                env.attempt = 2
+                log(..., coord.submit(env))                                  # expected ALREADY_ACCEPTED
+        coord.close()
+        for env in late_envelopes(parts, method, setting.fault_plan):
+            log(..., coord.submit(env))                                      # expected LATE_AFTER_CLOSE
+        for q in QUANTILES:
+            rows.append(scorer.row(setting, method, q, coord.answer(q), exact[q], bound_ref[q]))
+    rows += scorer.local_p99_rows(setting, delivered(parts, setting.fault_plan), exact)   # c2_capable = false
+    return rows
+```
+
+### 7.3 Protected save and resume
+
+The second overlap is between the program and the outside world: the laptop can sleep, run out of battery or be killed while results are being written. The rule protected here is **C5**: every setting's rows are saved completely once or not at all.
+
+```text
+function run_grid(grid_path, out_root):
+    grid       = read_json(grid_path)
+    grid_hash  = first 10 hex characters of SHA256(canonical JSON of grid)
+    code_ver   = current Git commit, plus "-dirty-" and the first 8 hex characters of
+                 SHA256(output of git diff HEAD) if files are uncommitted, so two different
+                 uncommitted edits never share a version
+    out_dir    = out_root / grid_hash
+    create out_dir/parts if missing
+
+    if out_dir/runner.pid exists and the process it names is alive: stop with RUNNER_ACTIVE
+    write own process ID to out_dir/runner.pid       # a stale file from a crash is simply replaced
+    if out_dir/grid.lock exists:
+        if its (grid_hash, code_ver) differs from ours:  stop with VERSION_CHANGED
+    else:
+        write (grid_hash, code_ver) to grid.lock
+    append STARTED with time and package versions to run_log
+
+    for each file f matching out_dir/parts/*.tmp:
+        delete f;  append "discarded f" to run_log                 # an unfinished save from a crash
+    done = empty set
+    for each file f matching out_dir/parts/*.csv:                   # trust, but check, every committed part
+        if f has the header and exactly 12 rows, every row's setting_key equals f's name,
+           and every (method, q) pair appears once:
+            add f's name to done
+        else:
+            rename f to f + ".invalid";  append "invalid part f, recomputed" to run_log
+
+    for position, setting in expand(grid):                          # fixed order, U1 checked here
+        if setting.setting_key in done: continue
+        rows = run_setting(setting)
+        save_part(out_dir, setting.setting_key, rows, position)
+
+    rebuild out_dir/results.csv from all part files, sorted by (setting_key, method, q)
+    append FINISHED with time to run_log
+    delete out_dir/runner.pid
+
+function save_part(out_dir, key, rows, position):
+    tmp   = out_dir/parts/key.csv.tmp
+    final = out_dir/parts/key.csv
+    write header and rows to tmp;  flush;  fsync(tmp)
+    if option kill_before_commit == position: exit immediately       # T15 only
+    rename tmp to final            # the commit point: the operating system makes this all or nothing
+    fsync(out_dir/parts)           # so the rename itself survives a power loss
+```
+
+A part file name exists only after its contents are fully on disk, so a crash leaves either a finished part or a `.tmp` file, never a half written `.csv`. The check on resume is a second line of defense: on macOS, `fsync` does not force the drive's own cache, so a power cut could in rare cases keep a rename but lose the data behind it, and a hand edited part (M2) would also fail the check. Either way the bad part is set aside and recomputed, not trusted. Because every setting is deterministic for its seed, recomputing the interrupted setting gives the same rows it would have saved.
+
+### 7.4 Normal sequence: the ordinary example
+
+| Step | Component | Input | Saved state after | What the caller sees |
+|---|---|---|---|---|
+| 1 | Run controller | Ordinary example setting `d7bf81687f`, α 0.01, cap 512 | Coordinator OPEN, nothing accepted | Nothing yet |
+| 2 | Host builder 0 → Coordinator | Envelope host 0, 1,000,000 requests, 752 bytes, digest `312c07e9e5c0` | accepted {0}, count 1,000,000 | Host 0 gets `ACCEPTED` |
+| 3 | Host builder 1 → Coordinator | Envelope host 1, 1,000 requests, 1,776 bytes, digest `c7b6023ff119` | accepted {0, 1}, count 1,001,000 | Host 1 gets `ACCEPTED` |
+| 4 | Run controller → Coordinator | `close()`, then `answer(0.99)` | status CLOSED | FleetAnswer 49.90 ms, 2 of 2 hosts, 1,001,000 requests, complete |
+| 5 | Scorer | FleetAnswer, exact 50 ms | 12 rows in memory | Error 0.19 percent, no page, same decision as exact |
+| 6 | Run controller | 12 rows | `parts/d7bf81687f.csv` committed by rename | Log line "committed d7bf81687f" |
+
+### 7.5 Interrupted sequence 1: the reply is lost and the host resends
+
+![Sequence diagram with five lifelines: run controller, host builder 0, host builder 1, coordinator and scorer. In the normal case band, host 0 submits attempt 1 with digest 312c07e9e5c0 and gets ACCEPTED, leaving the coordinator with count 1,000,000; host 1 submits attempt 1 with digest c7b6023ff119. In the interruption band, the ACCEPTED reply to host 1 is lost, shown as a red dashed line ending in a cross, although the coordinator already holds hosts 0 and 1 and count 1,001,000. Host 1 resends attempt 2 with the same digest and gets ALREADY_ACCEPTED with no change. In the final band the controller calls close and answer for q 0.99, and the coordinator sends the scorer a FleetAnswer of 49.90 ms covering 2 of 2 hosts and 1,001,000 requests; the scorer notes exact 50 ms, error 0.19 percent and no page. A footnote says that without the retry check the count would be 1,002,000.](assets/sequence_retry.png)
+
+**Figure 7.** The ordinary example with the fault plan `lose_reply(1)`. The coordinator saved Host B's report before the reply was lost, so the resend must not be merged again. Digests and the 49.90 ms answer come from the desk check (Section 9.5).
+
+Steps 1 to 3 are as in 7.4, except that Host B never receives `ACCEPTED`. Then:
+
+| Step | Component | Input | Saved state after | What the caller sees |
+|---|---|---|---|---|
+| 3a | Host builder 1 → Coordinator | The same envelope, attempt 2, digest `c7b6023ff119` | Unchanged: accepted {0, 1}, count 1,001,000 | Host 1 gets `ALREADY_ACCEPTED`, the outcome of its first attempt |
+| 3b | Host builder 1 → Coordinator | `alter(1, requests, 2000)`: attempt 3 with different content, digest `feac11a7cc54` | Unchanged, plus (1, DUPLICATE_HOST) in `rejected` | Host 1 gets `DUPLICATE_HOST` |
+| 4 to 6 | As in 7.4 | | | The same 49.90 ms, 2 of 2 hosts, 1,001,000 requests. `rejected` lists step 3b |
+
+Without step 3a's check, the resend would be merged a second time and the count would read 1,002,000. In this example the p99 hides the mistake because Host B is tiny, which is why the coordinator checks identity and not accuracy (Section 4.4). In the C2 example of Section 2 the same mistake moves the p99 from 10.07 ms to 198.37 ms, measured in the desk check.
+
+### 7.6 Interrupted sequence 2: killed while saving
+
+![Sequence diagram with four lifelines: researcher, run controller, run_setting and the output folder on disk. In process 1, the researcher starts the threshold grid; the controller checks grid.lock and creates runner.pid, runs settings 0 to 11, and for each writes a temporary file, syncs it and renames it. For setting 12 it writes and syncs 12.csv.tmp and is then killed, shown in red. A note says the disk holds 12 committed parts, one temporary file, no results.csv, and a log without FINISHED. In process 2, the researcher starts the same grid again; the controller finds grid.lock matches and the old runner.pid is dead, deletes 12.csv.tmp and logs it as discarded, skips settings 0 to 11, runs settings 12 to 24, commits each part by rename, rebuilds results.csv from 25 parts and reports FINISHED. A note says 300 rows, no duplicate keys and the same bytes as an uninterrupted run.](assets/sequence_resume.png)
+
+**Figure 8.** The adverse scenario selected for demonstration (Section 8.3), drawn as it is expected to happen with the 25 setting threshold grid. The same sequence ran on a toy grid of 8 settings in the desk check; the real demonstration is due in Assignment 5.
+
+| Moment | Saved on disk | What the researcher sees |
+|---|---|---|
+| Killed after `fsync(12.csv.tmp)`, before the rename | 12 committed part files, `12.csv.tmp`, grid.lock, a dead runner.pid, run_log ending without FINISHED | The process is gone and there is no results.csv. No partial results exist to be misread |
+| Restart with the same grid and code | grid.lock matches, so the run continues. The stale runner.pid belongs to a dead process and is replaced. Each of the 12 committed parts passes the check of 12 rows with its own key | Log: "discarded 12.csv.tmp", then 12 "skipped" lines |
+| Settings 12 to 24 run and commit | 25 part files | Log: 13 "committed" lines |
+| Finish | results.csv with 25 × 12 = 300 rows, rebuilt from the parts | FINISHED in the log. The file is identical to an uninterrupted run |
+
+### 7.7 Why the correctness rule holds when activities overlap
+
+| Overlap | What could go wrong | What the algorithm does | Why C2, C3 or C5 still holds |
+|---|---|---|---|
+| Reports from many hosts arrive in any order | The answer depends on timing | Each check looks at one envelope and the state. Merging adds counts | Addition is order free (C1, F1). The count is the sum of accepted counts in any order (U4) |
+| A resend arrives after the first copy was merged | The host's requests are counted twice | The digest of a resend matches the stored digest, so it returns `ALREADY_ACCEPTED` and changes nothing | Only the first copy is in `accepted`, so each host is counted once (U2, U3) |
+| A different report for an accepted host | Counting a host twice, or silently replacing its data | `DUPLICATE_HOST`, logged in `rejected` | The first accepted report stands, and the conflict is visible in the result row |
+| A report arrives after the answer was closed | The answer changes after it was scored, or the late host is silently included | `LATE_AFTER_CLOSE`, listed in `late_hosts`, never merged | A scored answer is a snapshot. It still lists the late host as missing, so C3 keeps it labeled partial |
+| A merge fails halfway | Bins merged but the count not added, or the reverse | The new sketch is built aside, then the sketch, count and accepted map change together | Either all three changes happen or none (U4) |
+| The program is killed during a save | A half written file read as complete, or rows saved twice after a restart | Write to `.tmp`, sync, rename. On restart, delete `.tmp`, check each committed part, and skip only those that pass | A part exists only when complete, a committed setting is never run again, and a part damaged after its rename is recomputed instead of trusted (U7) |
+| Two runners start on the same output folder | Both write the same setting | runner.pid check stops the second with `RUNNER_ACTIVE` | One writer per folder. Even without the check, both would write identical bytes and the rename would leave one whole file |
+| A resume with a changed grid or code | Rows from two versions mixed in one results.csv | grid.lock check stops with `VERSION_CHANGED` | All rows share one grid hash and code version (U8) |
+
+The simulator is single threaded, so in this build "together" is automatic: nothing else runs between the three updates of the accept step. If Semester II builds host sketches in parallel processes (the Decision 2 fallback), only the coordinator's accept step needs a lock, because it is the only place where shared state changes.
 
 ## 8 Failures and security
 
-*Not due yet. To be completed in Assignment 4.*
+The simulator has no real network or users, so every failure below is injected by the fault plan (Section 6.1) or happens to the laptop itself. Each scenario is a real failure of the monitoring system the simulator stands in for, and the design has to show what the caller would see when it happens.
+
+### 8.1 Adverse scenarios
+
+| # | Scenario and how it is caused here | What remains saved | What the caller observes | Recovery or response | Requirements and tests |
+|---|---|---|---|---|---|
+| S1 | **A host's report never arrives.** The overloaded host is the one most likely to stop reporting. Fault plan `drop(3)` with 16 hosts | Coordinator state with 15 accepted hosts and 9,375,000 requests (even split of 10,000,000). The result row is saved normally | FleetAnswer with 15 of 16 hosts, `missing_hosts` [3], `complete` false. The row has `complete` false, so no analysis can treat it as a full fleet number | No retry in this build: the answer is labeled partial instead of waiting. In a real system the host would be retried until the deadline. If every host is dropped, `NO_SUMMARIES` and no number | C3. T8 |
+| S2 | **The reply is lost and the host resends.** Fault plan `lose_reply(1)` in the ordinary example (Figure 7) | First copy accepted and merged. The resend changes nothing | The host gets `ALREADY_ACCEPTED`. The answer is unchanged: 49.90 ms, 2 of 2 hosts, 1,001,000 requests | Automatic: the digest identifies the resend. A different second report gets `DUPLICATE_HOST` and appears in the row's `rejected` field | C2. T7 |
+| S3 | **The program is killed while saving results.** Laptop sleep, battery, Ctrl+C or `kill -9` during the grid. The `--fault kill_before_commit=12` option makes it repeatable (Figure 8) | Every committed part file, one `.tmp` file for the setting being written, grid.lock, run_log without FINISHED. No results.csv | The run stops. There is no results.csv, so no partial results can be mistaken for the full grid | Run the same command again. It deletes the `.tmp` file, checks each committed part, skips the valid ones, sets aside any that fail the check as `.invalid`, recomputes the rest and rebuilds results.csv. Identical to an uninterrupted run. If a stale runner.pid names a process number the system has since reused, the run stops with `RUNNER_ACTIVE` and names the file, which I delete by hand | C5. T15. Selected for demonstration (8.3) |
+| S4 | **A report arrives after the answer was closed.** Fault plan `deliver_late(1)` in the ordinary example | The answer already scored: Host A only, 1,000,000 requests. The late report is logged and not merged | The host gets `LATE_AFTER_CLOSE`. The answer stays 1 of 2 hosts, `complete` false, with host 1 in both `missing_hosts` and `late_hosts`. Measured in the desk check | None for this answer, which is a snapshot. The next interval would include the host. Changing a scored answer would make two different numbers exist for the same minute | C3. T8 variant |
+| S5 | **Values outside the covered range collapse below the asked quantile.** At a small budget, or when real Alibaba latencies span more than the bin cap covers | The merged sketch with its lowest bins collapsed, and `lowest_uncollapsed_ms` in the row | The estimate is still returned, but `bound_applies` is false and `within_bound` is empty, so the number is reported as outside the α bound rather than as a bound failure | Read the row as "no guarantee". Use a larger budget, or revisit Decision 1 if this happens at 8 KiB on real data | C4, Decision 1. T9 |
+| S6 | **Disk full or the folder is not writable.** | Committed parts. The failed write leaves at most a `.tmp` file | The run stops with the operating system's write error, logged with the setting key | Free space and rerun. Recovery is the same as S3 | C5 |
+
+### 8.2 Misuse cases
+
+| # | Misuse | Response in the design | What it cannot stop |
+|---|---|---|---|
+| M1 | **A host report that lies about its traffic.** A buggy or dishonest host builder claims 10,000 requests for Host B's 1,000 request sketch, which would make its slow requests weigh ten times more | If only the count is changed, the recomputed digest differs: `DIGEST_MISMATCH`. If the digest is also recomputed, the count no longer matches the sketch: `COUNT_MISMATCH`. Both were measured in the desk check, and both leave the answer unchanged | A host that builds a whole sketch from invented latencies passes every check, because the coordinator never sees raw data. In a real system that needs authenticated hosts and a comparison with independent request counts. Here, T2 and a code review check that each builder reads only its own partition |
+| M2 | **Mixing or editing results.** Resuming a grid after changing a setting or the code, hand editing results.csv, or rerunning until a favourable seed appears | grid.lock refuses to resume with a different grid hash or code version (`VERSION_CHANGED`), so a new folder is needed. Every row carries `grid_hash` and `code_version`. results.csv is rebuilt from the part files, so an edit is undone on the next finish and shows up in `git diff`. A part file edited so that its rows no longer match its key fails the resume check and is recomputed. The seeds are fixed in grid.json, and Q1 and Q5 are judged on all 5 seeds | Someone editing both part files and results.csv by hand. The defense there is the public repository: anyone can rerun the grid and compare |
+| M3 | **Committing the raw trace.** The Alibaba repository has no license file | `data/` is listed in `.gitignore`, and only filtered results and the download steps are committed (Section 2 constraints) | Copying the file elsewhere on purpose |
+
+### 8.3 Scenario selected for demonstration: S3, killed while saving
+
+**Why this one.** S3 is the only scenario where the process itself dies, so it tests saved state rather than in memory logic, and a mistake there would corrupt every result after it. S1, S2 and S4 are covered by tests T7 and T8.
+
+**How it will be demonstrated in Assignment 5.**
+
+1. Run the 25 setting threshold grid once, uninterrupted, into folder A.
+2. Run it into folder B with `--fault kill_before_commit=12`, which ends the process right after `12.csv.tmp` is synced. Show the folder: 12 part files, one `.tmp`, no results.csv, and a run log without FINISHED.
+3. Run it into folder C and send a real `kill -9` by hand while the grid runs, to show the behavior does not depend on my own fault hook.
+4. Rerun the same command on folders B and C. Show the "discarded" and "skipped" log lines.
+5. Compare: `cmp` reports no difference between A, B and C, each has 300 data rows, and no (`setting_key`, `method`, `q`) repeats.
+
+The evidence will be the folder listings, the run log and the comparison output, saved in `evidence/a5_crash_resume.txt`.
 
 ## 9 Implementation and feasibility
 
 ### 9.1 Smallest implementation path
 
-The first goal is a walking skeleton: the ordinary example passing end to end through every part in Figure 4, with one method and two hosts, before anything is scaled up. Each step ends with a check that must pass before the next starts.
+The first goal is still a walking skeleton: the ordinary example passing end to end through every part in Figure 4, with one method and two hosts, before anything is scaled up. Assignment 4 adds the dependencies between steps and two new steps, the retry rule and the protected save, which come from Sections 6 and 7. Each step ends with a check that must pass before the next starts.
 
-| Step | Build | Done when | Tests |
-|---|---|---|---|
-| 1 | Synthetic data source, partitioner, exact reference | 1,000,000 latencies over 16 hosts sum correctly and the ordinary example's exact p99 is 50 ms | T1 |
-| 2 | Host builder for DDSketch with the Decision 1 settings, and the envelope | Every sketch stays within its bin cap at all four budgets | T2 |
-| 3 | Coordinator with the eight checks in Section 5.2 | Contract examples 1 to 6 give the stated results | T3, T6, T7, T8, T9 |
-| 4 | Scorer and one result row | The ordinary example writes one row: 49.90 ms, 0.19 percent, no page | T4 |
-| 5 | Averaging and uniform sample baselines | The ordinary example gives 475 ms for averaging | T3 |
-| 6 | Run controller over the full grid, with timing | Grid finishes, or Q3 is reported as missed with the measured time | T12 |
-| 7 | Alibaba loader, after the A2 count check | Kept plus dropped rows equal rows read | T5 |
+| Step | Build | Depends on | Done when | Tests | Status |
+|---|---|---|---|---|---|
+| 1 | Synthetic data source, partitioner with host ledger, exact reference with both rank conventions | numpy | 1,000,000 latencies over 16 hosts sum correctly and the ordinary example's exact p99 is 50 ms | T1 | Not started |
+| 2 | Host builder for DDSketch with the Decision 1 settings, the envelope and its digest | Step 1, ddsketch 3.0.1 | Every sketch stays within its bin cap at all four budgets, and the ordinary example digests are `312c07e9e5c0` and `c7b6023ff119` | T2 | Desk checked (9.5) |
+| 3 | Coordinator: the checks in Section 5.2, `submit`, `close`, `answer` as in Section 7.1 | Step 2 | Contract examples 1 to 9 give the stated results | T3, T6, T7, T8, T9 | Desk checked (9.5) |
+| 4 | Scorer and the ResultRow of Section 6.1 | Steps 1 and 3 | The ordinary example writes 12 rows, including 49.90 ms, 0.19 percent, no page | T3, T4 | Not started |
+| 5 | Protected save, resume, grid.lock and runner.pid (Section 7.3), and the fault plan hooks | Step 4 | T15 passes on the threshold grid | T15 | Desk checked (9.5) on a toy grid |
+| 6 | Averaging and uniform sample baselines | Steps 1 and 4 | The ordinary example gives 475 ms for averaging, with `c2_capable` false | T3 | Not started |
+| 7 | Run controller over the full grid, with timing | Steps 5 and 6 | Grid finishes, or Q3 is reported as missed with the measured time | T12 | Not started |
+| 8 | Alibaba loader and HostMap, after the A2 count check | Step 1, the downloaded file | Kept plus dropped rows equal rows read | T5 | Blocked on download |
 
-Steps 1 to 4 are the skeleton. The Alibaba loader comes last because it depends on a download and on A2, and the skeleton does not need it.
+Steps 1 to 5 are the skeleton, and step 5 moved ahead of the baselines because the Assignment 5 demonstration (Section 8.3) needs it. The Alibaba loader stays last because it depends on a download and on A2, and nothing before it needs real data.
 
 ### 9.2 Feasibility experiment F1: DDSketch at the two smallest budgets
 
@@ -485,15 +906,140 @@ Script [experiments/serialization_check.py](experiments/serialization_check.py) 
 
 ### 9.4 Run time observed so far
 
-On my MacBook Air, F1 built and merged 70 sets of 64 host sketches from 1,000,000 latencies each in 25 seconds, about 0.36 seconds per million latencies including data generation. At that rate the full grid of 640 runs at 10,000,000 latencies would take about 640 × 3.6 ≈ 2,300 seconds, or 38 minutes, for DDSketch alone, against the 30 minute target in Q3. This is a projection, not a measurement of the grid. Step 6 of the smallest path will measure it, and the open questions in Section 12 list the responses.
+On my MacBook Air, F1 built and merged 70 sets of 64 host sketches from 1,000,000 latencies each in 25 seconds, about 0.36 seconds per million latencies including data generation. At that rate the full grid of 640 runs at 10,000,000 latencies would take about 640 × 3.6 ≈ 2,300 seconds, or 38 minutes, for DDSketch alone, against the 30 minute target in Q3. This is a projection, not a measurement of the grid. Step 7 of the smallest path will measure it, and the open questions in Section 12 list the responses.
+
+### 9.5 Desk check of the Section 7 algorithms
+
+Script [experiments/desk_check_a4.py](experiments/desk_check_a4.py) is a short, throwaway prototype of the coordinator and the protected save, written only to check that the pseudocode in Section 7 is implementable and that its examples are right. Output is in [evidence/desk_check_a4.txt](evidence/desk_check_a4.txt), run in a Linux sandbox with Python 3.13, numpy 2.5.5 and ddsketch 3.0.1, in a few seconds.
+
+| Check | Observed in the prototype |
+|---|---|
+| Ordinary example, then an identical resend of Host B, then a resend with different content | `ACCEPTED`, `ACCEPTED`, `ALREADY_ACCEPTED`, `DUPLICATE_HOST`. Answer 49.90 ms, 2 of 2 hosts, 1,001,000 requests |
+| Host B delivered after `close()` | `LATE_AFTER_CLOSE`. Answer stays 1 of 2 hosts, 1,000,000 requests, `complete` false |
+| Section 2 C2 example with a resend of Host B | p99 10.07 ms, count 1,000. Without the check: 198.37 ms, count 1,100 |
+| Host B's count changed to 10,000 | `DIGEST_MISMATCH`, and `COUNT_MISMATCH` when the digest is recomputed too |
+| Toy grid of 8 settings killed after writing setting 5 and before committing it, then resumed | One `.tmp` file left and discarded, 5 settings skipped, 3 committed. 16 rows, no repeated keys, byte identical to an uninterrupted run |
+| One committed part damaged by deleting its last row, then rerun | Part set aside as invalid and recomputed, the other 7 skipped, results byte identical again |
+
+**Limits.** This is not the simulator and not tests T7 or T15: the grid is a toy with 100,000 latencies per setting and 2 rows per setting instead of 12, only the DDSketch method exists, the runner.pid and grid.lock checks are not in it, and the kill comes from my own hook rather than a real `kill -9`. It shows the design works as written, not that the real code will.
 
 ## 10 Testing and verification
 
-*Not due yet. Planned in Assignment 4, with results in Assignments 5 and 6.*
+Every test below is **planned**. Expected results are fixed here before any test runs. The desk check in Section 9.5 exercised a throwaway prototype of the Section 7 pseudocode, not the simulator, so it does not count as a test result. Tests run in Assignment 5, and the full grid in Assignment 6.
+
+### 10.1 Test list and links to requirements
+
+| Test | Requirement | Kind | Input in short | Expected result | Status |
+|---|---|---|---|---|---|
+| T1 | F1 | Normal | 1,000,000 latencies, 16 hosts, skew 1 | Counts sum to 1,000,000, each share within 0.1 points of target | Planned |
+| T2 | F2, M1 | Normal | Each method at all four budgets | No summary over budget. Each builder receives only its own partition | Planned |
+| T3 | F3, Q5 | **Normal, specified in 10.2** | Ordinary example end to end | 49.5 to 50.5 ms, 2 of 2 hosts, 1,001,000 requests, 12 rows | Planned |
+| T4 | F4 | Normal | 8 setting grid (2 host counts × 2 budgets × 2 seeds), run twice | 24 rows for each quantile, 96 in all, identical on rerun | Planned |
+| T5 | F5, U9 | Normal | One Alibaba file | Kept plus dropped equals rows read | Planned, after A2 |
+| T6 | C1 | Correctness | 16 sketches, three shuffled orders and a tree | Identical bins | Planned |
+| T7 | C2, U2 to U4 | **Correctness rule, specified in 10.3** | Resend and conflicting report | Resend acknowledged without change, conflict rejected, counts unchanged | Planned |
+| T8 | C3, U6, S1, S4 | Adverse | Drop host 3 of 16. Deliver host 1 late | 15 of 16 hosts, `complete` false. Late host listed and not merged | Planned |
+| T9 | C4, S5 | Correctness | DDSketch α 0.01 on 100 random streams | Within 1 percent of the bound check reference whenever `bound_applies` | Planned |
+| T10 to T14 | Q1 to Q5 | Quality | As in Section 2 | As in Section 2, measured as in 10.5 | Target only |
+| T15 | C5, U7, U8, S3 | **Adverse, specified in 10.4** | Threshold grid killed during a save, then resumed | 300 rows, no repeats, identical to an uninterrupted run | Planned, demonstrated in Assignment 5 |
+
+### 10.2 T3, normal operation: the ordinary example end to end
+
+| Part | Specification |
+|---|---|
+| Requirement | F3 (one answer with coverage), Q5 (page decision), and the whole Section 7.4 sequence |
+| Setup | Fixture setting `d7bf81687f`: Host A 985,000 × 20 ms and 15,000 × 50 ms, Host B 980 × 100 ms and 20 × 900 ms. Budget 8 KiB, α 0.01, cap 512, empty fault plan, fresh output folder |
+| Input | `run_grid(fixture_grid.json)` with this one setting |
+| Expected result | DDSketch: both envelopes `ACCEPTED`. q = 0.99 estimate between 49.5 and 50.5 ms, `hosts_covered` 2 of 2, `requests_covered` 1,001,000, `complete` true, `within_bound` true, `page_estimate` false, matching `page_exact` false. Averaging row: 475 ms, `page_estimate` true, `flip` true, `c2_capable` false. One committed part file with 12 rows and no `.tmp` file. Run log ends with FINISHED |
+| Pass if | Every expected value above holds. Any missing row, any extra row or any wrong coverage fails |
+| Why it matters | It is the scenario from Section 1 and the request trace in Section 4.4, so it ties the problem to the code |
+
+### 10.3 T7, the correctness rule: no request lost or counted twice
+
+| Part | Specification |
+|---|---|
+| Requirement | C2, with rules U2, U3 and U4 |
+| Setup | Case 1: the ordinary example. Case 2: the Section 2 C2 example, Host A 900 × 10 ms and Host B 90 × 10 ms and 10 × 200 ms. Budget 8 KiB, α 0.01 |
+| Input | Case 1 fault plan: `lose_reply(1)` then `alter(1, requests, 2000)`, so Host B sends attempt 1, the identical attempt 2, and attempt 3 built from 1,960 × 100 ms and 40 × 900 ms. Case 2 fault plan: `lose_reply(1)` |
+| Expected result | Case 1 outcomes in order: `ACCEPTED`, `ACCEPTED`, `ALREADY_ACCEPTED`, `DUPLICATE_HOST`. `merged_count` 1,001,000, equal to the ledger sum. Merged bins identical to T3's, so the estimate is exactly T3's. `rejected` is [(1, DUPLICATE_HOST)]. Case 2: count 1,000 and p99 within 1 percent of 10 ms |
+| Sensitivity check | Rerun case 2 with the retry check switched off by a test only flag. Expected: count 1,100 and p99 near 200 ms. If this run also passes, the test cannot detect the defect it is meant to catch, and the test itself is wrong |
+| Pass if | All outcomes, counts and bins match, and the sensitivity run fails as expected |
+
+### 10.4 T15, adverse scenario: killed while saving, then resumed
+
+| Part | Specification |
+|---|---|
+| Requirement | C5, with rules U7 and U8, and adverse scenario S3 |
+| Setup | The 25 setting threshold grid (Section 2), 10,000,000 lognormal latencies per setting, 64 hosts, skew 1, 8 KiB. Three fresh folders A, B and C |
+| Input | A: run uninterrupted. B: run with `kill_before_commit=12`, then rerun. C: run and send `kill -9` by hand after about half the settings, then rerun |
+| Expected after the kill | B holds exactly 12 part files and `12.csv.tmp`, no results.csv, and a run log without FINISHED. C holds some number k of part files, at most one `.tmp` file, and no half written `.csv` |
+| Expected after the rerun | The log shows "discarded" for each `.tmp` file and "skipped" for each committed part. A, B and C each hold 25 part files and a results.csv with 300 data rows. No (`setting_key`, `method`, `q`) appears twice. `cmp` finds A, B and C identical. Rerunning a finished folder skips all 25 settings and leaves results.csv unchanged |
+| Negative cases | (1) Add one comment line to the code without committing it, then rerun on B. Expected: stops with `VERSION_CHANGED`, because the code version now ends in a different dirty hash, and writes nothing. A changed grid.json needs no test, because it hashes to a new folder. (2) Delete the last row of one committed part in B and rerun. Expected: log line "invalid part, recomputed", the part is rebuilt, and B still matches A |
+| Pass if | Every expected state above holds |
+
+### 10.5 Baseline and measurement method
+
+**Baselines.** For accuracy and decisions, the baseline is today's cheap practice, averaging local p99 values, plus a uniform sample at the same byte budget. Exact pooling is not a competitor but the reference every number is scored against. For answer speed (Q4), the baseline is exact pooling's own cost: sorting every latency and taking the nearest rank value, because that is what a summary has to beat.
+
+| Measure | Workload | Unit and how it is computed | Procedure | Reported as |
+|---|---|---|---|---|
+| Accuracy (Q1) | 64 hosts, skew 1, 8 KiB, 10,000,000 lognormal and Pareto latencies, seeds 1 to 5 | Relative error in percent against the nearest rank exact value | One run per seed and method | Largest error over the 5 seeds, with the median beside it. Errors are never averaged across settings |
+| Memory (Q2) | Same | Bytes: occupied bins × 16 for DDSketch, stored values × 8 for the sample, summed over hosts, then divided by 8 × N | Counted by the coordinator, not taken from the host's claim | Percent of exact storage |
+| Page decision (Q5) | Threshold cases 240, 295, 300, 305, 360 ms, seeds 1 to 5 | Count of flips outside 297 to 303 ms | One run per case, seed and method | Flips per method, with estimate and bytes beside each |
+| Answer speed (Q4) | 256 hosts at 32 KiB, with 10,000,000 and then 20,000,000 latencies | Seconds, measured with `time.perf_counter`, from the first `submit` to the returned answer, so every merge is included. Exact baseline: from the start of the sort to the returned value | 1 warm up run discarded, then 10 timed runs. Laptop on power, other programs closed, machine and versions written to the run log | Median and largest of the 10 runs, for both latency counts. The summary time should stay flat while the exact time roughly doubles |
+| Grid time (Q3) | All 640 settings | Seconds of computation: the sum of STARTED to FINISHED or kill over every process that worked on the folder | One full run | Total minutes against 30, with the number of restarts |
+
+**What would change the design.** A DDSketch error above 1 percent at 8 KiB is first treated as a possible bug, through C4 and T9, before it is reported as a finding. If Q3 is missed, the steps in Section 12's open questions apply in order.
+
+### 10.6 Traceability from requirements to tests
+
+Each row follows one requirement through the records that hold it, the algorithm step that enforces it, the failure it must survive and the test that checks it. Links go to the sections.
+
+| Requirement | Records and data rules ([6](#6-data-structure-design)) | Algorithm step ([7](#7-algorithm-design-and-execution)) | Failure or misuse ([8](#8-failures-and-security)) | Test |
+|---|---|---|---|---|
+| F1 split the requests | Partition, HostLedger, HostMap | `partitioner.split` in [7.2](#72-one-setting) | None | T1 |
+| F2 own data, within budget | SummaryEnvelope, U5 | `submit` checks 7 to 9 in [7.1](#71-coordinator-submit-close-answer) | M1 | T2 |
+| F3 answer with coverage | FleetAnswer, U6 | `answer` in [7.1](#71-coordinator-submit-close-answer), traced in [7.4](#74-normal-sequence-the-ordinary-example) | S1 | [T3](#102-t3-normal-operation-the-ordinary-example-end-to-end) |
+| F4 score every run | ResultRow, U7 | scorer rows in [7.2](#72-one-setting) | None | T3, T4 |
+| F5 load real data | DropCounts, U9 | `data_source.load` in [7.2](#72-one-setting) | None | T5 |
+| C1 order free merge | CoordinatorState `merged` | accept step in [7.1](#71-coordinator-submit-close-answer), first row of [7.7](#77-why-the-correctness-rule-holds-when-activities-overlap) | None | T6 |
+| C2 no request lost or counted twice | `accepted` map with digests, U2 to U4 | `submit` checks 4 to 6 and the accept step in [7.1](#71-coordinator-submit-close-answer), Figure 7 in [7.5](#75-interrupted-sequence-1-the-reply-is-lost-and-the-host-resends) | S2, M1 | [T7](#103-t7-the-correctness-rule-no-request-lost-or-counted-twice) |
+| C3 partial answers labeled | `missing_hosts`, `late`, U6 | `close` and `answer` in [7.1](#71-coordinator-submit-close-answer) | S1, S4 | T8 |
+| C4 promised bound holds | ResultRow `bound_applies`, `within_bound`, `lowest_uncollapsed_ms` | scorer with both references in [7.2](#72-one-setting) | S5 | T9 |
+| C5 results survive interruption | Part files, grid.lock, runner.pid, U7, U8 | `run_grid` and `save_part` in [7.3](#73-protected-save-and-resume), Figure 8 in [7.6](#76-interrupted-sequence-2-killed-while-saving) | S3, S6, M2 | [T15](#104-t15-adverse-scenario-killed-while-saving-then-resumed) |
+| Q1 to Q5 targets | ResultRow error, bytes, page and time fields | `run_grid` over the full grid and threshold cases | S5 at small budgets | T10 to T14, measured as in [10.5](#105-baseline-and-measurement-method) |
 
 ## 11 Operation maintenance and future work
 
-*Not due yet. Drafted in Assignment 4 and completed in Assignment 6.*
+*Drafted in Assignment 4. Completed in Assignment 6.*
+
+### 11.1 How the simulator is operated
+
+One command runs a grid: `python3 run_grid.py config/grid.json`. The same command resumes an interrupted grid. A changed grid or code version needs a new output folder, which happens automatically because the folder is named by the grid hash, unless only the code changed, in which case the run stops with `VERSION_CHANGED` and I delete or rename the old folder on purpose. Results are copied to `evidence/` and committed with the run log.
+
+### 11.2 Main risks
+
+| Risk | Likelihood and impact | Mitigation | Watch for |
+|---|---|---|---|
+| The full grid misses the 30 minute target (Q3) | Likely: the projection is 38 minutes (Section 9.4). Slows every rerun | Resume means a long grid can be split across sessions without losing work. Then, in order: reuse one generated dataset across host counts and budgets, run hosts in parallel processes, or revise Q3 with the measured time | Measured time in step 7 |
+| The digest and byte count read private fields of the ddsketch package (`_store`, `_zero_count`) | Possible on any package upgrade. A silent change would break retry detection | Pin ddsketch 3.0.1 in requirements.txt. Keep all private access in one adapter function. T6 and T7 fail loudly if the bins read wrong | Package version in the run log |
+| Alibaba data fails A2 (fewer than 1,000 calls per container) or covers more than the bin cap | Possible. Removes the real data result | Use the real latencies with synthetic skews, labeled. S5 flags quantiles below the covered range | A2 count in week 1 of Assignment 5 |
+| A bug in my coordinator produces believable numbers | Possible, and the most damaging, because the results would look fine | C4 bound check, the T7 sensitivity run, and the exact reference on every row | Any `within_bound` false at 8 KiB |
+| Copying the merged sketch on every accept is slow at 256 hosts and 2,048 bins | Unlikely to matter, but untested | Measured inside Q4. If slow, merge into the live sketch after all checks pass, keeping the copy only for the test build | `merge_seconds` in the rows |
+| numpy changes its random number streams in a new version | Unlikely. Would break byte identical reruns across machines | Record versions in the run log. Across versions, compare values within a tolerance instead of bytes | Versions in grid.lock and the log |
+| The single process design hides real network behavior such as timeouts | Certain, by design (A1) | State it in every result. Late and lost reports are modeled by the fault plan only | Questions in reviews |
+
+### 11.3 Maintenance considerations
+
+- **Adding a method** (KLL or t digest in Semester II) means one host builder, one digest function and one merge, plus its checks in the coordinator. The ResultRow does not change except for a new `method` value.
+- **Changing the result row** means raising `schema_version`, so rows from two layouts are never combined.
+- **Changing the grid** creates a new output folder through the grid hash. Old results stay as they were.
+- **Figures** are drawn by scripts in `assets/` and `experiments/`, so a changed number is fixed by rerunning the script, not by hand.
+- **The design document** must change in the same commit as any code change to a record, a check or an error code, so Sections 5 to 8 never describe behavior the code does not have.
+
+### 11.4 Future work
+
+Semester II adds KLL and t digest, a simple query layer over merged summaries, bursty traffic, a second dataset, and possibly real processes that send serialized sketches, which would make late and lost reports real rather than injected.
 
 ## 12 Revision history and references
 
@@ -505,6 +1051,7 @@ On my MacBook Air, F1 built and merged 70 sets of 64 host sketches from 1,000,00
 | November 17, 2026 | Applied the Assignment 1 feedback. Section 1 now lists the full synthetic distribution behind the scenario, so the exact fleet p99 of 50 ms can be recomputed, and cites the GOV.UK dashboard fix and Datadog's statement as documented practice. Added Q5, a page decision tolerance fixed before testing, with five threshold cases from 240 to 360 ms, a matching row in Section 3, and the label changes in Figures 1 and 2 | The feedback on the November 6 version asked for a reproducible worked example, a documented case of the averaging practice or a narrower claim, and an acceptable error tied to the on call decision |
 | November 20, 2026 | Assignment 3: selected merged DDSketch with averaging and uniform sampling as baselines, and left the fixed bucket histogram for Semester II. Wrote Decision 1 (coarser α sized to the budget) and Decision 2 (hosts as objects in one process). Added Section 4 with context and architecture views (Figures 3 and 4) and a request trace, Section 5 with the component table and the fleet quantile contract, and Section 9 with the smallest implementation path, experiment F1 and side check S1. Changed the Section 2 memory budget to count DDSketch bins over the occupied range, and updated Q1, the F3 test and the Section 3 DDSketch row to match the selection. Reran F1 and S1 on my laptop and updated the Q3 projection to its run time | F1 showed collapsing the lowest bins at α = 0.01 gives p99 errors up to 15,155 percent at 512 bytes, while a coarser α stayed inside its bound. S1 showed the package's serialized sketch cannot be merged back into a capped sketch. F1 also showed allocated bins can exceed the budget while occupied bins do not |
 | November 23, 2026 | Answered the Assignment 2 feedback: F2 and T2 now exempt the exact reference from the budget, Section 2 defines a nearest rank scoring reference and a separate bound check reference used by C4, Section 3 and Decision 1 state the range condition behind the 461 bin estimate and what out of range values do, Section 9.2 reports represented range and bin use and adds Figure 5, and Section 1 marks the real operator impact as assumed. Trimmed the progress note to 100 to 150 words and added the feedback response record below | Professor's Assignment 2 feedback (94/100, November 19) and the Assignment 3 rubric |
+| November 30, 2026 | Assignment 4: completed Section 6 (records, relationships, persistence, ownership, rules U1 to U9), Section 7 (pseudocode for the coordinator, one setting and the protected save, with normal and two interrupted sequences, Figures 7 and 8), Section 8 (six adverse scenarios, three misuse cases, S3 selected for demonstration), and drafted Sections 10 and 11. Split the Section 5.2 operation into `submit`, `close` and `answer`, added the digest, `ALREADY_ACCEPTED`, `LATE_AFTER_CLOSE`, `WRONG_RUN` and `DIGEST_MISMATCH`, and resolved the five open items listed there. Added C5 and its reason to Section 2, changed C2's acceptance check so an identical resend is acknowledged rather than rejected, and changed Q4 to time from the first submitted summary. Refined Section 9.1 with dependencies and status, and added the 9.5 desk check, Figure 6, and an updated Figure 4. A final review the same day added the threshold target, Alibaba source and fault plan to the setting key, made the crash hook a run option so resumed results stay comparable, completed the pseudocode for the sample method, checked every committed part on resume, versioned uncommitted code by its diff, added the traceability table in 10.6, and cited the SRE book for the paging steps in Section 1 | Writing the data and algorithm design showed that rejecting every repeated host ID cannot tell a harmless resend after a lost reply from a conflicting report, and that nothing protected results from a crash during the 38 minute grid. Merging on arrival also made the old Q4 timing measure almost nothing. The desk check confirmed every example value used in Sections 5 to 8 |
 
 ### Feedback response record
 
@@ -516,20 +1063,23 @@ On my MacBook Air, F1 built and merged 70 sets of 64 host sketches from 1,000,00
 | Make the worked example reproducible | Professor, Assignment 1 feedback | Section 1 lists every request behind the example. The same example is the request trace in Section 4.4 and contract example 1 in Section 5.2, where the merged answer was run: 49.90 ms against an exact 50 ms | Resolved |
 | Show that averaging per host percentiles is real practice, or narrow the claim | Professor, Assignment 1 feedback | Section 1 cites the GOV.UK dashboard fix and Datadog's statement | Resolved for the practice. The size of its error stays a synthetic result until the grid runs |
 | Tie the acceptable error to the on call decision | Professor, Assignment 1 feedback | Q5 sets the 300 ms page decision tolerance before testing, and the scorer in Sections 4 and 5 records decision flips | Resolved as a target. Not yet measured |
-| Add evidence for the specific operator workflow (P −1) | Professor, Assignment 2 feedback | Section 1 now says the arithmetic error is certain for the invented data, while waking a real operator is an assumption, labeled Assumed in the evidence table | Unresolved: I have no documented account of an operator paged by this calculation, so the project's claim stays an evaluation of synthetic error and cost |
+| Add evidence for the specific operator workflow (P −1) | Professor, Assignment 2 feedback | Section 1 says the arithmetic error is certain for the invented data, while waking a real operator is an assumption. Assignment 4 adds Google's SRE book, which documents paging a human on latency and watching the 99th percentile, so steps 4 and 5 of Figure 1 are now Documented | Partly resolved: paging on a latency percentile is documented, but I still have no account of an averaged fleet p99 paging someone, so that link stays Assumed and the project's claim stays an evaluation of synthetic error and cost |
 | Exempt the exact reference from the summary budget in F2 and T2 (R −2) | Professor, Assignment 2 feedback | F2 and T2 now budget only the three candidate summaries and state that the exact reference is exempt, matching Section 3 | Resolved |
 | Align T3 with the 49.5 to 50.5 ms range and label the rank conventions (V −2) | Professor, Assignment 2 feedback | T3 accepts 49.5 to 50.5 ms with 2 of 2 hosts and 1,001,000 requests (measured 49.90 ms in Section 5.2). Section 2 defines the nearest rank scoring reference and the package rank bound check reference, and C4 names which it uses | Resolved |
 | Qualify the 8 KiB bin estimate for values outside 1 ms to 10 s (A −1) | Professor, Assignment 2 feedback | Section 3 states the 10,000 to 1 range condition. Decision 1 defines what out of range values do to memory and to the bound. Section 9.2 reports the represented range and bin use measured in F1 | Resolved for the synthetic data. Real Alibaba ranges are unchecked until A2 |
 | Show the merge interface and a small feasibility result, keeping simulated hosts distinct from servers | Professor, Assignment 2 next revision note | Section 5.2 contract, experiment F1 in Section 9.2, and Section 4.3 labels hosts as objects, not machines | Resolved |
 | Use one checked example and a compact comparison graphic, leaving time for architecture and evidence | Professor, Assignment 2 presentation feedback | Figure 5 summarizes F1 in one chart, and the ordinary example is reused as the single traced request | Resolved for this presentation |
+| Report the bound check flag and the represented range with the results (follow up to A −1) | Professor, Assignment 2 feedback, carried as an open question in Assignment 3 | The ResultRow in Section 6.1 has `bound_applies`, `within_bound`, `bound_ref_ms` and `lowest_uncollapsed_ms` on every row, and S5 in Section 8 says how a collapsed quantile is reported | Resolved in the design. Values appear once the grid runs |
+| Written feedback on Assignment 3 | Professor | None received by November 30. The Assignment 2 feedback above is the latest, and each status was rechecked against this version | Nothing new to resolve |
 
 | Open question | Why it matters | Next action |
 |---|---|---|
 | Does one 3 minute Alibaba file give at least 1,000 calls per container, and is traffic across those containers uneven? | Too few calls make p99 meaningless, and an even split would hide the averaging error | Download one file in week 1 and count calls per container (A2). If traffic is even, split the real latencies with the synthetic skews and label those runs |
-| Will the full grid finish within the 30 minutes in Q3? | F1 on my laptop projects about 38 minutes for DDSketch builds at 10,000,000 latencies (Section 9.4) | Measure in step 6. If it misses, in order: reuse one generated dataset across host counts and budgets, run hosts in parallel processes (Decision 2 fallback), or revise Q3 with the measured time |
-| Where exactly in the result row should the bound check flag and the represented range go? | The Assignment 2 feedback asked for both to be reported, and F1 already records them in its CSV | Fix the result row layout in Assignment 4 (Section 6) |
+| Will the full grid finish within the 30 minutes in Q3? | F1 on my laptop projects about 38 minutes for DDSketch builds at 10,000,000 latencies (Section 9.4) | Measure in step 7. Resume (Section 7.3) lets one grid span several sessions. If it misses, in order: reuse one generated dataset across host counts and budgets, run hosts in parallel processes (Decision 2 fallback), or revise Q3 with the measured time |
+| Should the coordinator wait for a missing host before `close()`? | Waiting gives a complete answer more often, but a late answer is an old number (Q4) | In the simulator the fault plan decides. Revisit only if Semester II adds real network delay |
+| Will reading the ddsketch package's private fields for the digest survive an upgrade? | Retry detection depends on reading the bins correctly | Pin version 3.0.1 and keep the access in one adapter (Section 11.2). T6 and T7 would fail on a change |
 
-**Assistance and reuse:** The document structure comes from the course design document template, and the requirement types and table layouts in Sections 2 and 3 follow Chapters 5 and 6 of the course guide. Figures 1 to 4 were drawn for this document, and their editable sources are listed below. Section 3 decision records, the Section 4 views and the Section 9 feasibility record follow Chapters 6, 7 and 11 of the course guide. Outside sources are cited where they are used and listed in References.
+**Assistance and reuse:** The document structure comes from the course design document template, and the requirement types and table layouts in Sections 2 and 3 follow Chapters 5 and 6 of the course guide. Figures 1 to 4 were drawn for this document, and their editable sources are listed below. Section 3 decision records, the Section 4 views and the Section 9 feasibility record follow Chapters 6, 7 and 11 of the course guide, and Sections 6 to 8 and 10 follow Chapters 8 to 10 and the test planning guidance in Chapter 12. Figures 6 to 8 were drawn for this document by [assets/make_sequences.py](assets/make_sequences.py). Outside sources are cited where they are used and listed in References.
 
 ### References
 
@@ -545,7 +1095,10 @@ On my MacBook Air, F1 built and merged 70 sets of 64 host sketches from 1,000,00
 | GOV.UK, [Update request rates, errors, durations dashboard, pull request 1302](https://github.com/alphagov/govuk-helm-charts/pull/1302), alphagov/govuk-helm-charts on GitHub, accessed November 17, 2026 | A production Grafana dashboard averaged Prometheus summary quantiles across pods and was changed to use histograms. Supports the claim that the averaging calculation is used in practice | Description read through a search index. The page itself did not load for me, so its date and merge status are not checked |
 | Kathy Lin and Colten Woo, [Unlock advanced query functionality with distribution metrics](https://www.datadoghq.com/blog/distribution-metrics/), Datadog blog, January 10, 2025 | Many vendors compute percentiles per host, and combining those values across hosts gives misleading results | Page read and wording checked |
 | Pankaj K. Agarwal, Graham Cormode, Zengfeng Huang, Jeff M. Phillips, Zhewei Wei and Ke Yi, [Mergeable Summaries](https://dimacs.rutgers.edu/~graham/pubs/html/AgarwalCormodeHuangPhillipsWeiYi13.html), ACM Transactions on Database Systems 38(4), 2013 | The definition of a mergeable summary used to judge every approach in Section 3, and the basis of C1 and C2 | Abstract read and wording checked |
-| Datadog, [ddsketch Python package](https://pypi.org/project/ddsketch/), version 3.0.1, source at [DataDog/sketches-py](https://github.com/DataDog/sketches-py) | The reused sketch: its capped store collapses the lowest bins, merge refuses sketches with different α, quantiles use rank q × (N − 1), and the protobuf decoder returns an uncapped store. Supports Decisions 1 and 2, Section 5.2 and F1 | Installed version's source read for these behaviors, and each was exercised in F1 or S1 |
+| Datadog, [ddsketch Python package](https://pypi.org/project/ddsketch/), version 3.0.1, source at [DataDog/sketches-py](https://github.com/DataDog/sketches-py) | The reused sketch: its capped store collapses the lowest bins, merge refuses sketches with different α, quantiles use rank q × (N − 1), and the protobuf decoder returns an uncapped store. Supports Decisions 1 and 2, Section 5.2, F1, and the digest and byte count in Section 6.1, which read the store's bins | Installed version's source read for these behaviors, and each was exercised in F1, S1 or the 9.5 desk check |
+| Apple, [fsync(2) manual page](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/fsync.2.html), Mac OS X manual, accessed November 30, 2026 | On macOS, `fsync` does not ask the drive to flush its own cache. Applications that need that guarantee use the `F_FULLFSYNC` fcntl. Supports the resume check in Section 7.3 | Page read. It also warns that after a power loss later writes may survive while earlier ones do not, which is the case the resume check covers |
+| Beyer, Jones, Petoff and Murphy (eds.), [Site Reliability Engineering, Chapter 6: Monitoring Distributed Systems](https://sre.google/sre-book/monitoring-distributed-systems/), O'Reilly, 2016, accessed November 30, 2026 | Latency is one of four golden signals, teams page a human when one is problematic, the 99th percentile response time is a signal to watch, and latencies should be collected as bucketed counts rather than averaged. Supports steps 4 and 5 of Figure 1 and the evidence table in Section 1 | Chapter read and wording checked |
+| Python Software Foundation, [os module documentation](https://docs.python.org/3/library/os.html), Python 3, accessed November 30, 2026 | `os.replace` and `os.rename` are atomic when they succeed, which is a POSIX requirement, and `os.fsync` after `flush` writes a file's buffers to disk. Supports the protected save in Section 7.3 | Entries read and wording checked |
 | NumPy Developers, [NumPy](https://numpy.org/), versions 2.5.5 (my laptop) and 2.5.3 | Seeded data generation and sorting for the exact reference | Used in F1, with identical results on both versions |
 
 ### Supporting media and evidence
@@ -558,8 +1111,10 @@ On my MacBook Air, F1 built and merged 70 sets of 64 host sketches from 1,000,00
 | [experiments/feasibility_budget.py](experiments/feasibility_budget.py) and [evidence/feasibility_budget.csv](evidence/feasibility_budget.csv), [evidence/feasibility_merge_order.csv](evidence/feasibility_merge_order.csv), [evidence/feasibility_run_macbook.txt](evidence/feasibility_run_macbook.txt) | Experiment F1, Section 9.2, with the console output of my laptop run |
 | [experiments/serialization_check.py](experiments/serialization_check.py) and [evidence/serialization_check.txt](evidence/serialization_check.txt) | Side check S1, Section 9.3 |
 | [assets/feasibility_f1.png](assets/feasibility_f1.png), with [assets/feasibility_f1.svg](assets/feasibility_f1.svg) and the generator [experiments/plot_feasibility.py](experiments/plot_feasibility.py) | Figure 5, the F1 results by budget |
+| [assets/data_records.png](assets/data_records.png), [assets/sequence_retry.png](assets/sequence_retry.png) and [assets/sequence_resume.png](assets/sequence_resume.png), with SVG sources and the generator [assets/make_sequences.py](assets/make_sequences.py) | Figures 6 to 8: records, the lost reply sequence and the killed save sequence |
+| [experiments/desk_check_a4.py](experiments/desk_check_a4.py) and [evidence/desk_check_a4.txt](evidence/desk_check_a4.txt) | The Section 9.5 desk check of the Section 7 pseudocode |
 
-The `evidence/` directory holds only the Assignment 3 feasibility results. Full simulation output will be added starting in Assignment 5.
+The `evidence/` directory holds the Assignment 3 feasibility results and the Assignment 4 desk check. Simulation output and the crash and resume demonstration will be added starting in Assignment 5.
 
 ### Final document check
 

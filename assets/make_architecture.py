@@ -119,7 +119,7 @@ def architecture_view():
            size=13.5, anchor="start", color="#444")
     s.cylinder(40, 50, 230, 88, "grid.json", ["hosts, budgets, skews, seeds"])
     s.box(40, 200, 230, 130, "1 Run controller",
-          ["Reads the grid, loops over", "settings and seeds, plans", "dropped or duplicate reports"], BUILD)
+          ["Reads the grid, runs each", "setting, injects the fault", "plan, saves each setting once"], BUILD)
     s.box(40, 400, 230, 150, "2 Data source",
           ["Synthetic generator (numpy)", "or Alibaba loader: keeps", "rt > 0, counts dropped", "rows by reason"], BUILD)
     s.box(340, 400, 205, 150, "3 Partitioner",
@@ -129,17 +129,17 @@ def architecture_view():
     s.parts.append(f'<rect x="652" y="508" width="150" height="26" rx="5" fill="{REUSE}" stroke="{EDGE}"/>')
     s.text(727, 526, ["ddsketch (reused)"], size=12.5)
     s.box(930, 380, 260, 170, "5 Coordinator",
-          ["Checks each envelope: host ID", "expected and not repeated,", "same alpha. Merges sketches.",
-           "Answers quantile q with", "hosts and requests covered"], BUILD)
+          ["submit: checks run, host, digest,", "resend or conflict, alpha, count,", "bytes, then merges the sketch.",
+           "close(), then answer(q) with", "hosts and requests covered"], BUILD)
     s.box(615, 590, 225, 90, "6 Exact reference",
           ["Pools all latencies, takes", "nearest rank quantile"], BUILD)
     s.box(930, 590, 260, 90, "7 Scorer",
           ["Relative error, 300 ms page flip,", "bound check (C4), result row"], BUILD)
     s.cylinder(40, 745, 230, 92, "CallGraph slice", ["one 3 minute Alibaba file,", "local disk, not committed"])
-    s.cylinder(930, 745, 260, 92, "evidence/results.csv", ["one row per setting, method,", "q, seed; plus run_log.txt"])
+    s.cylinder(930, 745, 260, 92, "parts, then results.csv", ["one file per setting, saved", "by rename; plus run_log.txt"])
     s.arrow([(155, 138), (155, 200)], "read once", 165, 174, anchor="start")
     s.arrow([(270, 265), (1060, 265), (1060, 380)],
-            "setting: H, budget, alpha, expected host IDs, fault plan (for example drop host 3, send host B twice)",
+            "setting: H, budget, alpha, expected host IDs, fault plan (for example drop host 3, lose the reply to host B)",
             660, 255)
     s.arrow([(155, 330), (155, 400)], "load(dataset, seed)", 165, 370, anchor="start")
     s.arrow([(155, 745), (155, 550)], ["read in 1 M", "row chunks"], 165, 722, anchor="start")
@@ -153,7 +153,7 @@ def architecture_view():
     s.arrow([(1060, 550), (1060, 590)], "FleetAnswer or error", 1070, 576, anchor="start")
     s.arrow([(840, 635), (930, 635)], None)
     s.text(885, 618, ["exact q"], size=12)
-    s.arrow([(1060, 680), (1060, 745)], "one row", 1070, 732, anchor="start")
+    s.arrow([(1060, 680), (1060, 745)], "12 rows, saved by 1", 1070, 732, anchor="start")
     legend(s, 330, 748)
     s.text(330, 872, ["Simulated: hosts are objects, not machines, and the network is function calls, so there is no delay or loss",
                       "unless the controller injects it. Reused: ddsketch, numpy, the Alibaba trace. Everything else I build."],
