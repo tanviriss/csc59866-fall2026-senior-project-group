@@ -2,6 +2,8 @@
 
 ## Progress note
 
+November 29 revision: Added records and keys, transaction pseudocode, normal and interrupted sequences, adverse/misuse cases, test specifications, baseline measurements and maintenance risks. Defined a proposed three-attempt policy and dead-letter handling. PostgreSQL concurrency, RabbitMQ recovery, actual workload and timing remain unverified.
+
 This revision makes the image-pipeline developer the primary user of the first prototype, rather than treating the driver map as an immediate deliverable. I narrowed the scope to reliable inference on a fixed highway-image batch, with an inspectable result viewer; external reports are deferred. In response to instructor feedback, I specified a saved-result/lost-acknowledgment retry, invalid-image outcomes, stable image/model keys, and a fair single-versus-two-worker comparison. I retained RabbitMQ with two workers as a provisional architecture, subject to measured completion and recovery benefits. The SQLite uniqueness experiment supports the database constraint only; it does not establish broker redelivery or PostgreSQL concurrency. Remaining risks include the actual crash-recovery behavior, timing on the chosen machine, and defining bounded retries. Next I will connect the model to the worker, record the exact workload and environment, and run baseline and failure tests.
 
 ## 1 Problem research and scope
@@ -57,7 +59,7 @@ These targets are preliminary and may need adjustment after measuring the single
 
 - **Assumptions:** The existing model can run inference on the selected images; the test images have stable identifiers; the two workers can access the same image inputs and saved results; a worker failure can be simulated by stopping one worker process.
 - **Constraints:** Use a fixed image batch from one highway area and the existing model; limit the experiment to two workers and one simulated worker crash. A simple result view is sufficient. Live WzSabre integration, new model training, and recovery from broker, database, or whole-machine failures are outside this semester's experiment.
-- **Unresolved:** Exact workload file list/checksums, model checkpoint identifier, preprocessing settings, machine specifications, retry/dead-letter policy, and real timing results must be recorded before the full benchmark. Future map demand and report interfaces remain separate questions.
+- **Unresolved:** Exact workload file list/checksums, model checkpoint identifier, preprocessing settings, machine specifications, retry/dead-letter implementation, and real timing results must be recorded before the full benchmark. Future map demand and report interfaces remain separate questions.
 
 ### Example outcomes
 
@@ -65,7 +67,7 @@ These targets are preliminary and may need adjustment after measuring the single
 
 **Saved result, lost acknowledgment (CR-1, FR-4):** Worker 1 commits `IMG-017/M1` but stops before acknowledging. RabbitMQ redelivers the job. Worker 2 observes the existing authoritative row, records the retry attempt, and acknowledges without overwriting it. Final state: exactly one authoritative prediction and at least two visible delivery/attempt records. Actual broker behavior remains to be verified.
 
-**Invalid input (FR-5):** `IMG-018/M1` points to an unreadable/corrupt image. The producer rejects it if detectable at submission; otherwise the worker records `failed` with a concrete reason such as `IMAGE_DECODE_ERROR`, and no prediction is stored. The message is acknowledged only after the terminal failure is committed; it is not retried indefinitely. Exact failure policy remains under refinement.
+**Invalid input (FR-5):** `IMG-018/M1` points to an unreadable/corrupt image. The producer rejects it if detectable at submission; otherwise the worker records `failed` with a concrete reason such as `IMAGE_DECODE_ERROR`, and no prediction is stored. The message is acknowledged only after the terminal failure is committed; it is not retried indefinitely. See Sections 7–8 for the proposed failure policy.
 
 ## 3 Selected solution and decision records
 
@@ -105,10 +107,10 @@ The **pipeline developer / batch operator (primary user)** submits a fixed set o
 
 ```mermaid
 flowchart LR
-  O[Developer] -->|Submit fixed batch| S[Image Classifier]
+  O[Batch operator] -->|Submit fixed batch| S[Image processing system]
   S -->|Status and predictions| O
-  M[Existing Machine Learning Model] -->|Reused local assets| S
-  W[External reports] -.-> F[Possible driver map - later]
+  M[Existing highway model and images] -->|Reused local assets| S
+  W[External reports - deferred] -.-> F[Possible driver map - later]
   S -.->|Predictions - later| F
 ```
 
@@ -132,7 +134,7 @@ flowchart TB
 
 **Responsibilities and deployment:** The producer validates identifiers and accessible file paths, creates pending records, and publishes jobs. RabbitMQ stores/delivers pending messages; each worker loads the **reused** existing model, reads the image, performs inference, and writes to PostgreSQL. The database stores image ID, model version, processing status, prediction, timestamps, and attempt/error metadata (final schema still under design). The inspection CLI reads saved state. For the initial experiment, the producer, RabbitMQ, PostgreSQL, and two Python worker **processes run on one development computer** (separate processes/containers as needed); this tests worker-process failure, not machine-level availability. Both workers must access the same local image files and weights. The producer, worker adapter, schema, and CLI are **built**; RabbitMQ, PostgreSQL, and trained model are **reused**. A synthetic delay or forced worker termination may be **simulated** for a reproducible crash test, but any simulation must be labeled and real model inference must be tested separately.
 
-**Communication and recovery:** Publish persistent messages to a durable queue; workers use manual acknowledgment and prefetch of one. A worker writes and commits a result before `basic_ack`. If a process dies before acknowledgment, RabbitMQ can redeliver its unacknowledged message to the surviving consumer. On retry, the database unique key prevents another authoritative row. If the DB is unavailable, do not acknowledge; record/observe the failure and retry according to a bounded policy still to be finalized. RabbitMQ alone does not track application-level completion status.
+**Communication and recovery:** Publish persistent messages to a durable queue; workers use manual acknowledgment and prefetch of one. A worker writes and commits a result before `basic_ack`. If a process dies before acknowledgment, RabbitMQ can redeliver its unacknowledged message to the surviving consumer. On retry, the database unique key prevents another authoritative row. If the DB is unavailable, do not acknowledge; record/observe the failure and stop the consumer and restart after database restoration. RabbitMQ alone does not track application-level completion status.
 
 ## 5 Components and critical interface
 
@@ -153,9 +155,9 @@ flowchart TB
 {"batch_id":"batch-001","image_id":"highway-001","model_version":"v1","image_path":"images/highway-001.jpg"}
 ```
 
-**Preconditions:** Valid identifiers; model `v1` available; path points to a readable image in shared storage. The producer has registered the job. Message delivery can occur more than once.
+**Preconditions:** Registered identifiers and model `v1` available; path must match registered metadata. Readability is checked during processing. The producer has registered the job. Message delivery can occur more than once.
 
-**Processing contract:** (1) Consumer receives message without auto-ack. (2) Check whether an authoritative result already exists for `(image_id, model_version)`; if yes, acknowledge without replacing it. (3) Otherwise read the image and run the existing model. (4) Within a database transaction, insert one authoritative prediction with the composite unique key and mark completion; if a concurrent insert already won, preserve the existing result. (5) Commit, then acknowledge. The database is the authority for completion, not a worker's memory.
+**Processing contract:** (1) Consumer receives message without auto-ack. (2) Register an attempt and check whether an authoritative result already exists for `(image_id, model_version)`; if yes, acknowledge without replacing it. (3) Otherwise read the image and run the existing model. (4) Within a database transaction, insert one authoritative prediction with the composite unique key and mark completion; if a concurrent insert already won, preserve the existing result. (5) Commit, then acknowledge. The database is the authority for completion, not a worker's memory.
 
 **Successful output (persisted record, illustrative prediction only):**
 
@@ -165,17 +167,140 @@ flowchart TB
 
 **Return / observation:** The consumer acknowledges the message; the inspection CLI reports `completed` and the stored prediction. A duplicate delivery returns the already stored result and does not add another authoritative record.
 
-**Unsuccessful example:** Worker 1 receives `highway-001`, then is killed before commit/ack. Its delivery remains unacknowledged and is eligible for redelivery; Worker 2 may run inference and commit. If it succeeds, exactly one authoritative row exists. If the image is missing or cannot be decoded, the operation records a terminal `failed` status and a reason, without a prediction. Acknowledgment occurs after the failure record is committed; an unrecordable failure must not be silently acknowledged. Retry/dead-letter implementation remains pending.
+**Unsuccessful example:** Worker 1 receives `highway-001`, then is killed before commit/ack. Its delivery remains unacknowledged and is eligible for redelivery; Worker 2 may run inference and commit. If it succeeds, exactly one authoritative row exists. If the image is missing or cannot be decoded, the operation records a terminal `failed` status and a reason, without a prediction. Acknowledgment occurs after the failure record is committed; an unrecordable failure must not be silently acknowledged. Retry/dead-letter policy is specified in Sections 7–8; implementation remains pending.
 
 | Error / condition | Expected handling | Open detail |
 |---|---|---|
-| Malformed job / missing or corrupt image | Reject at submission if detectable; otherwise persist terminal failed status with error code and no prediction | Proposed codes: INVALID_JOB, FILE_NOT_FOUND, IMAGE_DECODE_ERROR; dead-letter routing TBD |
-| Model inference exception | Do not save a completed prediction; log failure | Retry count/backoff TBD |
-| Database unavailable | Do not acknowledge before commit; retry later | Avoid infinite rapid redelivery; policy TBD |
+| Malformed job / missing or corrupt image | Reject at submission if detectable; otherwise persist terminal failed status with error code and no prediction | Proposed codes: INVALID_JOB, FILE_NOT_FOUND, IMAGE_DECODE_ERROR; Malformed envelopes routed to dead-letter queue (proposed) |
+| Model inference exception | Do not save a completed prediction; log failure | Three attempts; brief delay before requeue (proposed) |
+| Database unavailable | Do not acknowledge before commit; retry later | Stop consumer; operator restores DB and restarts |
 | Crash after commit, before ack | Redelivery sees existing key and acknowledges | Verify with integration test |
 | Duplicate simultaneous attempts | Unique key allows only one authoritative row | PostgreSQL concurrency test pending |
 
-**Data model under refinement:** `jobs(batch_id, image_id, model_version, image_path, status, attempt_count, last_error, updated_at)`, `attempts(job_id, delivery_number, worker_id, started_at, outcome, error_code)`, and `results(image_id, model_version, prediction_json, completed_at, UNIQUE(image_id, model_version))`. Exact DDL, allowed status transitions, and transaction boundaries will be finalized after the PostgreSQL test. The uniqueness scope intentionally spans batches; image IDs must be stable for the underlying image content (e.g., a dataset ID plus content checksum), and model versions must identify immutable weights and preprocessing. Changing that scope requires updating CR-1.
+**Earlier schema sketch (superseded by Section 6):** `jobs(batch_id, image_id, model_version, image_path, status, attempt_count, last_error, updated_at)`, `attempts(job_id, delivery_number, worker_id, started_at, outcome, error_code)`, and `results(image_id, model_version, prediction_json, completed_at, UNIQUE(image_id, model_version))`. Exact DDL remains to be implemented; Sections 6–7 define transitions and transaction boundaries. The uniqueness scope intentionally spans batches; image IDs must be stable for the underlying image content (e.g., a dataset ID plus content checksum), and model versions must identify immutable weights and preprocessing. Changing that scope requires updating CR-1.
+
+## 6 Data design
+
+All records below are proposed PostgreSQL records unless otherwise stated. Sample values are illustrative, not measured predictions.
+
+| Record / owner | Fields (type and example) | Key / relationship |
+|---|---|---|
+| Batch / producer | batch_id text `batch-001`, created_at timestamptz, manifest_hash text | PK batch_id |
+| Image / producer | image_id text `IMG-017`, path text `images/017.jpg`, sha256 text | PK image_id; immutable content identity |
+| Model / operator | model_version text `M1`, weights_hash text, preprocessing_hash text | PK model_version; immutable configuration |
+| Job / producer and workers | batch_id, image_id, model_version, status text `pending`, last_error nullable text, updated_at timestamptz | Composite PK (batch_id,image_id,model_version); FKs to batch, image, model |
+| Attempt / worker | attempt_id UUID, job key, worker_id text `W1`, started_at, ended_at nullable, outcome text `started`, error_code nullable | PK attempt_id; FK to job; many attempts per job |
+| Result / worker | image_id, model_version, prediction_json jsonb `{"shoulder":true,"gore_area":false,"viable":true}`, completed_at timestamptz | Composite PK (image_id,model_version); FKs to image and model |
+
+Images and weights persist as read-only local files; PostgreSQL persists metadata, jobs, attempts and results. RabbitMQ persists job messages until acknowledged. The inspection CLI is read-only. The producer registers the batch and jobs before publishing, uses publisher confirms, and can republish pending jobs after an interrupted submission. Duplicate publication is permitted.
+
+**Rules:** CR-1 is enforced across batches by the result primary key. Never overwrite a result on retry. A changed image or model configuration requires a new identity. Jobs transition from pending to processing to completed or failed; processing can be retried. A completed job cannot be downgraded. A failed job is terminal for that batch; an explicit new batch may retry it. A completed job must reference an existing result; a failed job need not have one (another batch may independently succeed). Attempt rows are append-only except for their outcome and end time; an unfinished attempt is not proof of a live worker. Attempt count is derived from rows, not independently incremented. All timestamps use UTC. See [T2 and T3](#10-test-plan).
+
+## 7 Algorithm and sequences
+
+### Critical operation: process_image_job
+
+```text
+receive message (manual acknowledgment)
+validate message against registered job and immutable metadata
+if invalid envelope: reject to dead-letter queue; stop
+transaction:
+    lock job row
+    insert attempt with unique attempt_id
+    if result exists:
+        mark job completed; mark attempt reused
+    else if job is terminal:
+        mark attempt terminal_replay
+    else if prior attempt count >= 3:
+        mark job failed (RETRY_LIMIT); mark attempt exhausted
+    else:
+        mark job processing
+commit
+if terminal outcome: acknowledge; stop
+
+try:
+    read and verify image; run model outside transaction
+    validate prediction fields
+    transaction:
+        lock job row
+        if job is not terminal:
+            INSERT result ON CONFLICT (image_id, model_version) DO NOTHING
+            read authoritative result; mark job completed
+        mark attempt saved, reused or terminal_replay as appropriate
+    commit
+    acknowledge
+on missing/corrupt image or invalid prediction:
+    transaction: lock job; check existing result first
+        if result exists: mark job completed
+        else if job not terminal: mark job failed with error code
+        finish attempt
+    commit; acknowledge
+on transient inference error:
+    transaction: lock job; check existing result and terminal status
+        if result exists: mark completed
+        else if job not terminal and attempt count >= 3: mark failed
+        else if job not terminal: mark pending
+        finish attempt with error
+    commit
+    if terminal: acknowledge
+    else: wait briefly; negatively acknowledge and requeue
+on database error or uncertain commit:
+    do not acknowledge; close consumer connection and stop worker
+    operator restores database and restarts worker
+```
+
+The three-attempt limit is a proposed per-job policy, including interrupted attempts; terminal replays do not rerun inference. Database outages pause processing rather than cause an infinite rapid retry loop. The database exception handler applies to every transaction above. A failed terminal job is not reopened by a late inference attempt; an existing authoritative result may be reused by a subsequent delivery. The job lock serializes status changes for the same job; the result primary key protects concurrent inserts even across different batches. Inference is deliberately outside the lock. Two workers can compute the same prediction, but only the winning committed row is authoritative. Acknowledgment is always after durable terminal state. This is not exactly-once inference.
+
+### Normal sequence (FR-2, FR-5; T1)
+
+```mermaid
+sequenceDiagram
+    participant Q as RabbitMQ
+    participant W as Worker 1
+    participant D as PostgreSQL
+    participant O as Operator CLI
+    Q->>W: Deliver IMG-017/M1
+    W->>D: Register attempt; check result
+    W->>W: Read image and infer
+    W->>D: Insert result and complete job atomically
+    D-->>W: Commit succeeds
+    W->>Q: Acknowledge
+    O->>D: Inspect batch
+    D-->>O: Completed and prediction
+```
+
+### Interrupted sequence (FR-4, CR-1; T3)
+
+```mermaid
+sequenceDiagram
+    participant Q as RabbitMQ
+    participant A as Worker 1
+    participant D as PostgreSQL
+    participant B as Worker 2
+    Q->>A: Deliver IMG-017/M1
+    A->>D: Register attempt
+    A->>A: Infer
+    A->>D: Commit result and completed status
+    Note over A: Process killed before acknowledgment
+    Q->>B: Redeliver unacknowledged job
+    B->>D: Register retry and read existing result
+    D-->>B: Existing authoritative prediction
+    B->>D: Commit reused attempt
+    B->>Q: Acknowledge
+```
+
+## 8 Adverse scenarios and misuse
+
+| Scenario | What remains saved | Caller observation | Recovery / response |
+|---|---|---|---|
+| A1: Worker killed before result commit | Job and started attempt; no new result | Processing until redelivery | Surviving worker retries; T4 |
+| A2: Worker killed after commit, before ack | Result, completed job and first attempt | Completed; later retry appears | Reuse result, log retry, acknowledge; T3 (selected demonstration) |
+| A3: Corrupt or missing image | Job, attempt and terminal error; no new prediction | Failed with FILE_NOT_FOUND or IMAGE_DECODE_ERROR | Acknowledge after failure commit; repair input and submit new batch; T5 |
+| A4: Database unavailable | Last committed state only | Inspection unavailable or stale until restored | Stop consumer without ack; restore DB and restart; outside crash benchmark |
+| M1: Submit same job repeatedly | One job per batch/key and one authoritative result | Existing status/result | Idempotent registration and conflict-safe result write; T2 |
+| M2: Reuse image ID for changed content or supply an arbitrary path | Existing registered metadata unchanged | Submission rejected | Verify checksum and restrict paths to approved dataset root; reject mismatched metadata |
+
+Malformed envelopes that cannot be linked to a registered job go to a configured dead-letter queue; they must not create invented job records. Operator inspects that queue separately. The selected demonstration uses a controlled post-commit/pre-ack pause and kills Worker 1 while Worker 2 is available. No actual crash-test result is claimed.
 
 ## 9 Smallest implementation path and feasibility experiment
 
@@ -202,16 +327,45 @@ except sqlite3.IntegrityError as error:
     print(type(error).__name__, error)
 c.execute("INSERT INTO results VALUES ('highway-001','v1','false') ON CONFLICT(image_id, model_version) DO NOTHING")
 print(c.execute("SELECT COUNT(*) FROM results WHERE image_id='highway-001' AND model_version='v1'").fetchone()[0])  # 1
-
-
-output:
- IntegrityError UNIQUE constraint failed:
-results.image_id, results.model_version
-
-1
 ```
 
 **Pending FE-2 (not yet performed):** Run RabbitMQ + two real worker processes; log job IDs, worker IDs, delivery/retry count, timestamps, and database row count. Stop a worker after saving IMG-017/M1 but before acknowledging; verify redelivery, the attempt log, exactly one authoritative row, and completion/acknowledgment by the surviving worker; measure recovery against QT-2. Repeat a 20-image no-failure batch with one and two workers for QT-1. **No measured throughput or crash-recovery outcome is claimed yet.**
+
+### Refined implementation order
+
+1. Create PostgreSQL schema and immutable manifest; connect existing model adapter; verify one real inference and saved result (T1).
+2. Add producer registration, publisher confirms, manual acknowledgments, prefetch one, attempt logging and inspection CLI.
+3. Implement terminal errors, bounded retries and dead-letter routing; test simultaneous writes (T2) and invalid inputs (T5).
+4. Add a controlled pause after commit and before ack; execute T3 and T4 with two workers.
+5. Freeze workload and environment; execute baseline measurements (T6). Record actual results separately from expectations and reconsider DR-1 if benefits are absent.
+
+## 10 Test plan
+
+All tests below are planned; expected results are specified before execution. FE-1 is the only previously conducted constraint experiment.
+
+| Test / requirement | Setup and procedure | Expected result / pass condition |
+|---|---|---|
+| T1 / FR-1, FR-2, FR-5 | Fresh DB; submit 10 valid images with M1; inspect after processing | 10 registered and completed jobs, 10 valid predictions, no missing or failed jobs |
+| T2 / CR-1 | Two workers process the same image/model key in different batches; synchronize before insert; repeat submission | Exactly one result row; both jobs completed; winning prediction unchanged; attempts visible |
+| T3 / FR-4, CR-1, QT-2 | Kill W1 at post-commit/pre-ack pause for IMG-017/M1; W2 available | One unchanged result, retry attempt marked reused, final ack; recovery within proposed 60 s |
+| T4 / FR-4, QT-2 | Kill W1 after attempt registration but before result commit | W2 completes interrupted job within proposed 60 s; one result row |
+| T5 / FR-5 | Register valid image reference then make file unreadable/corrupt before delivery | Terminal failed job with specific error, no result for fresh key, no endless redelivery |
+| T6 / FR-3, QT-1 | Same 20 valid images in sequential baseline, queued one-worker and queued two-worker modes | All 20 eventually complete; report whether at least 19 complete by 120 s in two-worker mode; no failures; report measured differences without assuming speedup |
+
+**Baseline and measurement:** The sequential single-worker baseline uses the same model, preprocessing, database schema and image manifest without RabbitMQ. A queued single-worker control separates broker overhead from parallelism. Run each mode three times with fresh job/result state and preloaded model weights; alternate run order. Record machine CPU/GPU, RAM, software versions, checkpoint hash, image checksums/resolutions and worker count. Measure wall-clock time from batch submission to all jobs terminal using a monotonic clock; report median and individual times, throughput (completed images / seconds), completed by 120 s, failures and missing jobs. For T3/T4 measure from forced termination to surviving worker's committed terminal outcome and acknowledgment; T3 also records time to reuse/ack because the result was already saved. Verify row counts and attempt outcomes with SQL, and acknowledgment with broker/worker logs. Actual hardware, manifest and timings remain to be recorded.
+
+## 11 Risks and maintenance
+
+| Risk | Mitigation / maintenance |
+|---|---|
+| Duplicate or overlapping deliveries | Preserve composite key and conflict-safe writes; rerun T2/T3 after schema or broker changes |
+| CPU/RAM contention from two model copies | Measure resource usage and throughput; retain one-worker mode |
+| Image or model identity drift | Version immutable weights/preprocessing; validate checksums; maintain manifest |
+| Stalled jobs or repeated failures | Inspect unfinished attempts and dead-letter queue; document restart procedure and retry limits |
+| Database/broker/host failure | Back up persistent data and configuration; full outage recovery is outside prototype scope |
+| Model prediction errors | Keep model quality evaluation separate from pipeline correctness; do not treat predictions as verified officer presence |
+
+Maintain pinned dependency versions, schema migrations, structured logs, and a reproducible test manifest. Review attempt history and storage growth; define retention before long-running deployment. Keep credentials outside source control.
 
 ## 12 Revision history, feedback response, and references
 
@@ -221,6 +375,8 @@ results.image_id, results.model_version
 | November 13, 2026 | Testable requirements and baseline comparison | Assignment 2; Sections 2–3 |
 | November 22, 2026 | Selected queue architecture, added two decision records, diagrams, components, interface, and feasibility evidence | Assignment 3; Sections 3–5 and 9 |
 | November 23, 2026 | Re-centered primary user, revised tests and failure outcomes, incorporated instructor feedback | Sections 1–5, 9, 12 |
+
+| November 29, 2026 | Added data design, algorithm, failure handling, tests and maintenance plan | Sections 5–12 |
 
 ### Feedback and response record
 
@@ -234,7 +390,9 @@ The following items are from actual instructor feedback on the previous assignme
 | Instructor, presentation review | Clarify inference versus training and do not use personal speed-limit views as user evidence | Explicitly scoped distributed work to inference and separated unverified driver demand from the first user | 1, 4 | Revised |
 | Instructor, document review | Missing workflow asset and incorrect filename | Removed dependency on missing workflow PNG; architecture diagrams are embedded as Mermaid. Submit exact `DESIGN.md` | 1, 4, 12 | Markdown corrected; verify rendering in Bitbucket |
 
-**Unresolved:** Real worker redelivery, PostgreSQL concurrent-write behavior, timing results, stable dataset/model provenance, and bounded retry/dead-letter policy are not yet verified. The earlier oral peer-review score was 0/10; this written revision does not claim that review was completed. Mermaid diagrams are embedded; if Bitbucket does not render them, export and commit PNG/SVG versions before submission.
+**November 29 follow-up:** The lost-ack feedback is now traced through Sections 6–8 and T3; invalid-image feedback through A3/T5; fair comparison through T6. These are design revisions, not completed integration tests.
+
+**Unresolved:** Real worker redelivery, PostgreSQL concurrent-write behavior, timing results, stable dataset/model provenance, and bounded retry/dead-letter implementation are not yet verified. The earlier oral peer-review score was 0/10; this written revision does not claim that review was completed. Mermaid diagrams are embedded; if Bitbucket does not render them, export and commit PNG/SVG versions before submission.
 
 **Assistance and reuse:** ChatGPT helped revise the design, create the Mermaid diagrams, and execute the SQLite constraint experiment. The project reuses the author's existing highway-image model and dataset. This file is an edited deliverable, **not evidence of a Git commit**.
 
