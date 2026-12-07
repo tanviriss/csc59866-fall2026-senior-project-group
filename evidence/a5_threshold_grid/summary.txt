@@ -1,0 +1,27 @@
+evidence/a5_threshold_grid/results.csv: 75 rows at q 0.99 (25 settings x 3 methods)
+
+p99 estimates in ms by exact target and seed 1 to 5, and page decision flips
+  exact 240 ms  ddsketch       [242.29, 242.29, 242.29, 242.29, 242.29]  flips 0
+  exact 240 ms  sample         [243.15, 238.58, 237.13, 244.51, 236.94]  flips 0
+  exact 240 ms  local_p99_avg  [240.34, 240.20, 239.82, 239.96, 239.69]  flips 0
+  exact 295 ms  ddsketch       [295.93, 295.93, 295.93, 295.93, 295.93]  flips 0
+  exact 295 ms  sample         [298.87, 293.26, 291.48, 300.54, 291.23]  flips 1
+  exact 295 ms  local_p99_avg  [295.42, 295.25, 294.78, 294.95, 294.61]  flips 0
+  exact 300 ms  ddsketch       [301.91, 301.91, 301.91, 301.91, 301.91]  flips 5
+  exact 300 ms  sample         [303.93, 298.23, 296.42, 305.64, 296.17]  flips 2
+  exact 300 ms  local_p99_avg  [300.42, 300.26, 299.78, 299.95, 299.61]  flips 2
+  exact 305 ms  ddsketch       [308.01, 308.01, 308.01, 308.01, 308.01]  flips 0
+  exact 305 ms  sample         [309.00, 303.20, 301.36, 310.73, 301.11]  flips 0
+  exact 305 ms  local_p99_avg  [305.43, 305.26, 304.77, 304.94, 304.60]  flips 0
+  exact 360 ms  ddsketch       [361.46, 361.46, 361.46, 361.46, 361.46]  flips 0
+  exact 360 ms  sample         [364.72, 357.87, 355.70, 366.77, 355.40]  flips 0
+  exact 360 ms  local_p99_avg  [360.51, 360.31, 359.73, 359.93, 359.53]  flips 0
+
+per method over all 25 settings
+  ddsketch       p99 error median 0.638 %, max 0.988 %; flips outside 297 to 303 ms: 0; inside: 5; summary bytes total 442,464 to 448,896 (0.56 % of 80,000,000); within_bound true 25, false 0
+  sample         p99 error median 1.277 %, max 1.880 %; flips outside 297 to 303 ms: 1; inside: 2; summary bytes total 524,288 to 524,288 (0.66 % of 80,000,000); within_bound true 0, false 0
+  local_p99_avg  p99 error median 0.085 %, max 0.141 %; flips outside 297 to 303 ms: 0; inside: 2; summary bytes total 512 to 512 (0.00 % of 80,000,000); within_bound true 0, false 0
+
+ddsketch rows at all four quantiles: 100; bound_applies true 100; within_bound true 100, false 0
+
+row statuses in the whole file: ['OK']

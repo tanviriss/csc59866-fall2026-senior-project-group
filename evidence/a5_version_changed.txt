@@ -1,0 +1,24 @@
+T15 negative case 1: an uncommitted code edit, then a resume of folder B
+commit 303fe4ec6548578f67174cd37e6291fe6e2807a7
+$ ls B before
+grid.lock
+parts
+results.csv
+run_log.txt
+timing.csv
+6984b61c05fd8038eeeccf5c3680f78b  /tmp/t15/B/5c539cc042/results.csv
+$ git diff --stat
+ fleetsim/__init__.py | 1 +
+ 1 file changed, 1 insertion(+)
+$ python3 run_grid.py config/threshold_grid.json --out /tmp/t15/B
+stopped: VERSION_CHANGED: /tmp/t15/B/5c539cc042 holds results from code 303fe4ec6548, this code is 303fe4ec6548-dirty-aabc7ddc
+exit code 3
+$ ls B after
+grid.lock
+parts
+results.csv
+run_log.txt
+timing.csv
+6984b61c05fd8038eeeccf5c3680f78b  /tmp/t15/B/5c539cc042/results.csv
+$ tail -1 run_log.txt
+2026-12-06T20:58:20 FINISHED 300 rows from 25 parts

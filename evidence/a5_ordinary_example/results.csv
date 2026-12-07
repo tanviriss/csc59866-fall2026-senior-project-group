@@ -1,0 +1,13 @@
+setting_key,method,q,dataset,dist,N,H,skew,budget_bytes,seed,target_p99_ms,alpha,bin_cap,estimate_ms,hosts_covered,hosts_expected,requests_covered,complete,missing_hosts,rejected,late_hosts,exact_ms,rel_error_pct,bound_ref_ms,bound_applies,within_bound,lowest_uncollapsed_ms,page_exact,page_estimate,flip,in_band,summary_bytes_total,summary_bytes_max_host,schema_version,status,c2_capable,grid_hash,code_version
+d7bf81687f,ddsketch,0.5,ordinary_example,fixture,1001000,2,fixture,8192,0,,0.01,512,19.88667,2,2,1001000,true,,,,20.0,0.566649,20.0,true,true,19.88667,,,,,2528,1776,1,OK,true,093d77d94f,303fe4ec6548
+d7bf81687f,ddsketch,0.9,ordinary_example,fixture,1001000,2,fixture,8192,0,,0.01,512,19.88667,2,2,1001000,true,,,,20.0,0.566649,20.0,true,true,19.88667,,,,,2528,1776,1,OK,true,093d77d94f,303fe4ec6548
+d7bf81687f,ddsketch,0.99,ordinary_example,fixture,1001000,2,fixture,8192,0,,0.01,512,49.902961,2,2,1001000,true,,,,50.0,0.194078,50.0,true,true,19.88667,false,false,false,false,2528,1776,1,OK,true,093d77d94f,303fe4ec6548
+d7bf81687f,ddsketch,0.999,ordinary_example,fixture,1001000,2,fixture,8192,0,,0.01,512,49.902961,2,2,1001000,true,,,,50.0,0.194078,50.0,true,true,19.88667,,,,,2528,1776,1,OK,true,093d77d94f,303fe4ec6548
+d7bf81687f,local_p99_avg,0.5,ordinary_example,fixture,1001000,2,fixture,8192,0,,,,60.0,2,2,,true,,,,20.0,200.0,,,,,,,,,16,8,1,OK,false,093d77d94f,303fe4ec6548
+d7bf81687f,local_p99_avg,0.9,ordinary_example,fixture,1001000,2,fixture,8192,0,,,,60.0,2,2,,true,,,,20.0,200.0,,,,,,,,,16,8,1,OK,false,093d77d94f,303fe4ec6548
+d7bf81687f,local_p99_avg,0.99,ordinary_example,fixture,1001000,2,fixture,8192,0,,,,475.0,2,2,,true,,,,50.0,850.0,,,,,false,true,true,false,16,8,1,OK,false,093d77d94f,303fe4ec6548
+d7bf81687f,local_p99_avg,0.999,ordinary_example,fixture,1001000,2,fixture,8192,0,,,,475.0,2,2,,true,,,,50.0,850.0,,,,,,,,,16,8,1,OK,false,093d77d94f,303fe4ec6548
+d7bf81687f,sample,0.5,ordinary_example,fixture,1001000,2,fixture,8192,0,,,,20.0,2,2,1001000,true,,,,20.0,0.0,20.0,,,,,,,,16192,8192,1,OK,true,093d77d94f,303fe4ec6548
+d7bf81687f,sample,0.9,ordinary_example,fixture,1001000,2,fixture,8192,0,,,,20.0,2,2,1001000,true,,,,20.0,0.0,20.0,,,,,,,,16192,8192,1,OK,true,093d77d94f,303fe4ec6548
+d7bf81687f,sample,0.99,ordinary_example,fixture,1001000,2,fixture,8192,0,,,,50.0,2,2,1001000,true,,,,50.0,0.0,50.0,,,,false,false,false,false,16192,8192,1,OK,true,093d77d94f,303fe4ec6548
+d7bf81687f,sample,0.999,ordinary_example,fixture,1001000,2,fixture,8192,0,,,,50.0,2,2,1001000,true,,,,50.0,0.0,50.0,,,,,,,,16192,8192,1,OK,true,093d77d94f,303fe4ec6548

@@ -1,0 +1,104 @@
+2026-12-06T21:00:23 STARTED grid 5c539cc042 (threshold_grid.json, 25 settings) code 303fe4ec6548 python 3.13.18 numpy 2.5.5 ddsketch 3.0.1 on Linux x86_64
+2026-12-06T21:00:29   a2127686ec ddsketch: ACCEPTED 64
+2026-12-06T21:00:29   a2127686ec sample: ACCEPTED 64
+2026-12-06T21:00:29 setting 0 a2127686ec committed (6.0 s)
+2026-12-06T21:00:35   d02ffe2600 ddsketch: ACCEPTED 64
+2026-12-06T21:00:35   d02ffe2600 sample: ACCEPTED 64
+2026-12-06T21:00:35 setting 1 d02ffe2600 committed (6.1 s)
+2026-12-06T21:00:41   5fa51949b9 ddsketch: ACCEPTED 64
+2026-12-06T21:00:41   5fa51949b9 sample: ACCEPTED 64
+2026-12-06T21:00:41 setting 2 5fa51949b9 committed (6.3 s)
+2026-12-06T21:00:48   e73d2973ba ddsketch: ACCEPTED 64
+2026-12-06T21:00:48   e73d2973ba sample: ACCEPTED 64
+2026-12-06T21:00:48 setting 3 e73d2973ba committed (6.6 s)
+2026-12-06T21:00:54   5dbc985e0e ddsketch: ACCEPTED 64
+2026-12-06T21:00:54   5dbc985e0e sample: ACCEPTED 64
+2026-12-06T21:00:54 setting 4 5dbc985e0e committed (5.9 s)
+2026-12-06T21:01:00   f679d55a93 ddsketch: ACCEPTED 64
+2026-12-06T21:01:00   f679d55a93 sample: ACCEPTED 64
+2026-12-06T21:01:00 setting 5 f679d55a93 committed (6.3 s)
+2026-12-06T21:01:06   e8586905eb ddsketch: ACCEPTED 64
+2026-12-06T21:01:06   e8586905eb sample: ACCEPTED 64
+2026-12-06T21:01:06 setting 6 e8586905eb committed (6.1 s)
+2026-12-06T21:01:13   5bf7363728 ddsketch: ACCEPTED 64
+2026-12-06T21:01:13   5bf7363728 sample: ACCEPTED 64
+2026-12-06T21:01:13 setting 7 5bf7363728 committed (6.3 s)
+2026-12-06T21:01:19   44e63611fc ddsketch: ACCEPTED 64
+2026-12-06T21:01:19   44e63611fc sample: ACCEPTED 64
+2026-12-06T21:01:19 setting 8 44e63611fc committed (6.0 s)
+2026-12-06T21:01:25   03acda877c ddsketch: ACCEPTED 64
+2026-12-06T21:01:25   03acda877c sample: ACCEPTED 64
+2026-12-06T21:01:25 setting 9 03acda877c committed (5.9 s)
+2026-12-06T21:01:30   675f983163 ddsketch: ACCEPTED 64
+2026-12-06T21:01:30   675f983163 sample: ACCEPTED 64
+2026-12-06T21:01:30 setting 10 675f983163 committed (5.6 s)
+2026-12-06T21:01:37   66b36b9ce2 ddsketch: ACCEPTED 64
+2026-12-06T21:01:37   66b36b9ce2 sample: ACCEPTED 64
+2026-12-06T21:01:37 setting 11 66b36b9ce2 committed (6.4 s)
+2026-12-06T21:01:43   9518908f2a ddsketch: ACCEPTED 64
+2026-12-06T21:01:43   9518908f2a sample: ACCEPTED 64
+2026-12-06T21:01:43 setting 12 9518908f2a committed (6.1 s)
+2026-12-06T21:01:49   b051affc7d ddsketch: ACCEPTED 64
+2026-12-06T21:01:49   b051affc7d sample: ACCEPTED 64
+2026-12-06T21:01:49 setting 13 b051affc7d committed (6.5 s)
+2026-12-06T21:01:55   38b59f82ce ddsketch: ACCEPTED 64
+2026-12-06T21:01:55   38b59f82ce sample: ACCEPTED 64
+2026-12-06T21:01:55 setting 14 38b59f82ce committed (5.8 s)
+2026-12-06T21:02:01   cc9c34121d ddsketch: ACCEPTED 64
+2026-12-06T21:02:01   cc9c34121d sample: ACCEPTED 64
+2026-12-06T21:02:01 setting 15 cc9c34121d committed (5.8 s)
+2026-12-06T21:02:07   9b58473593 ddsketch: ACCEPTED 64
+2026-12-06T21:02:07   9b58473593 sample: ACCEPTED 64
+2026-12-06T21:02:07 setting 16 9b58473593 committed (6.0 s)
+2026-12-06T21:02:12   c9eebfd3e6 ddsketch: ACCEPTED 64
+2026-12-06T21:02:12   c9eebfd3e6 sample: ACCEPTED 64
+2026-12-06T21:02:12 setting 17 c9eebfd3e6 committed (5.8 s)
+2026-12-06T21:02:19   3906f4d00c ddsketch: ACCEPTED 64
+2026-12-06T21:02:19   3906f4d00c sample: ACCEPTED 64
+2026-12-06T21:02:19 setting 18 3906f4d00c committed (6.2 s)
+2026-12-06T21:02:25   a0527d05b5 ddsketch: ACCEPTED 64
+2026-12-06T21:02:25   a0527d05b5 sample: ACCEPTED 64
+2026-12-06T21:02:25 setting 19 a0527d05b5 committed (6.0 s)
+2026-12-06T21:02:31   edd809d7af ddsketch: ACCEPTED 64
+2026-12-06T21:02:31   edd809d7af sample: ACCEPTED 64
+2026-12-06T21:02:31 setting 20 edd809d7af committed (6.1 s)
+2026-12-06T21:02:37   125aac4416 ddsketch: ACCEPTED 64
+2026-12-06T21:02:37   125aac4416 sample: ACCEPTED 64
+2026-12-06T21:02:37 setting 21 125aac4416 committed (6.5 s)
+2026-12-06T21:02:44   556f106fdd ddsketch: ACCEPTED 64
+2026-12-06T21:02:44   556f106fdd sample: ACCEPTED 64
+2026-12-06T21:02:44 setting 22 556f106fdd committed (6.3 s)
+2026-12-06T21:02:49   17a097d4f6 ddsketch: ACCEPTED 64
+2026-12-06T21:02:49   17a097d4f6 sample: ACCEPTED 64
+2026-12-06T21:02:49 setting 23 17a097d4f6 committed (5.8 s)
+2026-12-06T21:02:56   d74e554b28 ddsketch: ACCEPTED 64
+2026-12-06T21:02:56   d74e554b28 sample: ACCEPTED 64
+2026-12-06T21:02:56 setting 24 d74e554b28 committed (6.6 s)
+2026-12-06T21:02:56 FINISHED 300 rows from 25 parts
+2026-12-06T21:08:17 STARTED grid 5c539cc042 (threshold_grid.json, 25 settings) code 303fe4ec6548 python 3.13.18 numpy 2.5.5 ddsketch 3.0.1 on Linux x86_64
+2026-12-06T21:08:17 setting 0 a2127686ec skipped, already committed
+2026-12-06T21:08:17 setting 1 d02ffe2600 skipped, already committed
+2026-12-06T21:08:17 setting 2 5fa51949b9 skipped, already committed
+2026-12-06T21:08:17 setting 3 e73d2973ba skipped, already committed
+2026-12-06T21:08:17 setting 4 5dbc985e0e skipped, already committed
+2026-12-06T21:08:17 setting 5 f679d55a93 skipped, already committed
+2026-12-06T21:08:17 setting 6 e8586905eb skipped, already committed
+2026-12-06T21:08:17 setting 7 5bf7363728 skipped, already committed
+2026-12-06T21:08:17 setting 8 44e63611fc skipped, already committed
+2026-12-06T21:08:17 setting 9 03acda877c skipped, already committed
+2026-12-06T21:08:17 setting 10 675f983163 skipped, already committed
+2026-12-06T21:08:17 setting 11 66b36b9ce2 skipped, already committed
+2026-12-06T21:08:17 setting 12 9518908f2a skipped, already committed
+2026-12-06T21:08:17 setting 13 b051affc7d skipped, already committed
+2026-12-06T21:08:17 setting 14 38b59f82ce skipped, already committed
+2026-12-06T21:08:17 setting 15 cc9c34121d skipped, already committed
+2026-12-06T21:08:17 setting 16 9b58473593 skipped, already committed
+2026-12-06T21:08:17 setting 17 c9eebfd3e6 skipped, already committed
+2026-12-06T21:08:17 setting 18 3906f4d00c skipped, already committed
+2026-12-06T21:08:17 setting 19 a0527d05b5 skipped, already committed
+2026-12-06T21:08:17 setting 20 edd809d7af skipped, already committed
+2026-12-06T21:08:17 setting 21 125aac4416 skipped, already committed
+2026-12-06T21:08:17 setting 22 556f106fdd skipped, already committed
+2026-12-06T21:08:17 setting 23 17a097d4f6 skipped, already committed
+2026-12-06T21:08:17 setting 24 d74e554b28 skipped, already committed
+2026-12-06T21:08:17 FINISHED 300 rows from 25 parts

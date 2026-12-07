@@ -6,6 +6,79 @@ Approximation First Telemetry with Mergeable Quantile Summaries. A one student s
 
 The project is a slice of NSF award 2544434, Approximation First Telemetry for Hyperscale Networked Systems (University of Maryland, College Park), covering only the first two research thrusts: mergeable summaries with error tracking, and a simple query layer.
 
+## Running the simulator
+
+The simulator answers a fleet p99 from simulated hosts in three ways (merged DDSketch, a merged uniform sample, and the average of local p99 values) and scores each answer against the exact value. The design is in [DESIGN.md](DESIGN.md), Sections 4 to 11.
+
+### Setup
+
+Requires Python 3.10 or newer. Tested with Python 3.12 (GitHub Actions) and 3.13 (Linux). Commands are run from the repository's top folder.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt        # ddsketch 3.0.1 (pinned), numpy, pytest
+```
+
+### Run the ordinary example (one request, end to end)
+
+```bash
+python3 run_grid.py config/ordinary_example.json
+```
+
+This is the two host example from DESIGN.md Sections 1 and 2. It prints one line per step and ends with the path of `results.csv`. Expected: the DDSketch row for q 0.99 reads 49.902961 ms against an exact 50 ms, 2 of 2 hosts and 1,001,000 requests, while the `local_p99_avg` row reads 475 ms and pages. A saved copy is in [evidence/a5_ordinary_example/](evidence/a5_ordinary_example/).
+
+### Other grids
+
+| Command | What it runs | Time on a laptop |
+|---|---|---|
+| `python3 run_grid.py config/fault_cases.json` | Lost reply and resend, conflicting report, dropped host, late host | About 2 s |
+| `python3 run_grid.py config/ci_grid.json` | 8 small settings (tests T4 and T15 use it) | About 1 s |
+| `python3 run_grid.py config/threshold_grid.json` | The 25 threshold settings, 10,000,000 latencies each | About 2.5 min |
+
+Output goes to `out/<grid hash>/`: one part file per setting in `parts/`, `results.csv` (12 rows per setting), `run_log.txt` and `timing.csv`. `out/` is ignored by Git; selected results are copied to `evidence/`.
+
+### Tests and benchmark
+
+```bash
+python3 -m pytest -v                        # tests from DESIGN.md Section 10, about 10 s
+python3 bench/q4_answer_speed.py            # Q4 answer speed, 10M and 20M latencies, about 2 min
+python3 bench/q4_answer_speed.py --ci       # the same benchmark on a small workload
+python3 experiments/demo_t15.py /tmp/t15    # the T15 crash and resume demonstration, about 10 min
+```
+
+The tests and the small benchmark run in GitHub Actions on every push to this branch ([.github/workflows/ci-zihad.yml](.github/workflows/ci-zihad.yml)).
+
+### If a run is interrupted
+
+Run the same command again. It deletes any unfinished `.tmp` file, keeps every committed part file that passes its check, recomputes the rest and rebuilds `results.csv`, which comes out identical to an uninterrupted run. Two messages stop a run without writing anything:
+
+| Message | Meaning | What to do |
+|---|---|---|
+| `stopped: RUNNER_ACTIVE` | Another process is writing the same output folder | Wait for it. If no such run exists, the process number in `runner.pid` was reused: delete that file and rerun |
+| `stopped: VERSION_CHANGED` | The folder holds results from different code | Use a new `--out` folder, or move the old folder away on purpose |
+
+### What is built, reused, simulated or not yet done
+
+| Kind | Items |
+|---|---|
+| Built | `fleetsim/`: data source, partitioner, host builders and digest, coordinator, exact reference, scorer, run controller with protected save and resume; tests; benchmark |
+| Reused | `ddsketch` 3.0.1 (sketch and merge), `numpy` |
+| Simulated | Hosts are objects in one Python process; the network is a function call; failures come from the fault plan in the grid file or the `--fault` option |
+| Not yet built | The Alibaba loader (blocked on the trace download), the slow small host skew case, the full 640 setting grid |
+
+### Simulator files
+
+| Path | Purpose |
+|---|---|
+| [run_grid.py](run_grid.py) | Command line entry point |
+| [fleetsim/](fleetsim/) | The simulator package, one module per part of DESIGN.md Figure 4 |
+| [config/](config/) | Grid files |
+| [tests/test_fleetsim.py](tests/test_fleetsim.py) | Tests T1 to T4, T6 to T9 and T15 |
+| [bench/q4_answer_speed.py](bench/q4_answer_speed.py) | Answer speed benchmark against the exact sort baseline |
+| [experiments/](experiments/) | Feasibility experiments, desk check and the T15 demonstration script |
+| [evidence/](evidence/) | Saved output of tests, runs, demonstrations and the CI check |
+
 ## Documents
 
 ### Final Topic
