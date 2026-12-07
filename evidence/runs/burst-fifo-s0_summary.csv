@@ -1,0 +1,2 @@
+run_id,policy,workload,seed,code_version,accepted_jobs,rejected_jobs,total_completion_h,utilization,worst_light_slowdown,worst_heavy_slowdown,jain,c1_pass,c2_pass
+burst-fifo-s0,fifo,burst,0,ec87b530303d,23,0,63.00,0.977,120.83,10.00,0.478,true,true

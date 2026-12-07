@@ -1,0 +1,35 @@
+T3 interrupted-run demonstration
+code version: ec87b530303d
+workload SHA-256 before: 9d3bfda492ead211a5de23c74ab6cec3b8392f12b161450105b88dd11cbf42d9
+
+$ python3 gpu_sched.py run --workload workloads/burst.csv --policy fair --seed 0 --out evidence/t3/stopped --stop-at-hours 30
+burst-fair-s0: 23 jobs accepted, 0 rejected
+ERROR: run stopped at t = 30.00 h; no results were saved
+exit code: 2
+$ ls evidence/t3/stopped
+ls: cannot access 'evidence/t3/stopped': No such file or directory
+workload SHA-256 after:  9d3bfda492ead211a5de23c74ab6cec3b8392f12b161450105b88dd11cbf42d9
+
+$ python3 gpu_sched.py run --workload workloads/burst.csv --policy fair --seed 0 --out evidence/t3/rerun1
+burst-fair-s0: 23 jobs accepted, 0 rejected
+  total completion 63.00 h, utilization 97.7%, worst light slowdown 12.83, worst heavy slowdown 10.50
+exit code: 0
+
+$ python3 gpu_sched.py run --workload workloads/burst.csv --policy fair --seed 0 --out evidence/t3/rerun2
+burst-fair-s0: 23 jobs accepted, 0 rejected
+  total completion 63.00 h, utilization 97.7%, worst light slowdown 12.83, worst heavy slowdown 10.50
+exit code: 0
+
+$ sha256sum evidence/t3/rerun*/*.csv evidence/runs/burst-fair-s0_*.csv
+c1766f618c33d045f5e025df5dbf03d563cc4eb8a67677668eafe12052b3e136  evidence/t3/rerun1/burst-fair-s0_decisions.csv
+087c3166a633416115f672ef127ae038e7f0c86edcd21bc31d4641be363c2d5c  evidence/t3/rerun1/burst-fair-s0_rejected.csv
+2a9c1127931e0d8d8dd164a7007f92b9151c11a98843398274801fdf6884a102  evidence/t3/rerun1/burst-fair-s0_results.csv
+4344470bea222e1fbcc795ac31656f453a1b714f2f3e48a1f7e344f27c803fb7  evidence/t3/rerun1/burst-fair-s0_summary.csv
+c1766f618c33d045f5e025df5dbf03d563cc4eb8a67677668eafe12052b3e136  evidence/t3/rerun2/burst-fair-s0_decisions.csv
+087c3166a633416115f672ef127ae038e7f0c86edcd21bc31d4641be363c2d5c  evidence/t3/rerun2/burst-fair-s0_rejected.csv
+2a9c1127931e0d8d8dd164a7007f92b9151c11a98843398274801fdf6884a102  evidence/t3/rerun2/burst-fair-s0_results.csv
+4344470bea222e1fbcc795ac31656f453a1b714f2f3e48a1f7e344f27c803fb7  evidence/t3/rerun2/burst-fair-s0_summary.csv
+c1766f618c33d045f5e025df5dbf03d563cc4eb8a67677668eafe12052b3e136  evidence/runs/burst-fair-s0_decisions.csv
+087c3166a633416115f672ef127ae038e7f0c86edcd21bc31d4641be363c2d5c  evidence/runs/burst-fair-s0_rejected.csv
+2a9c1127931e0d8d8dd164a7007f92b9151c11a98843398274801fdf6884a102  evidence/runs/burst-fair-s0_results.csv
+4344470bea222e1fbcc795ac31656f453a1b714f2f3e48a1f7e344f27c803fb7  evidence/runs/burst-fair-s0_summary.csv

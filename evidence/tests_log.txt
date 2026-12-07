@@ -1,0 +1,41 @@
+Unit tests T1-T5
+environment: Python 3.13.18, SimPy 4.1.2, Linux x86_64
+code version: ec87b530303d
+$ python3 -m unittest -v
+test_burst_both_policies (test_gpu_sched.T1Normal.test_burst_both_policies) ... burst-fifo-s0: 23 jobs accepted, 0 rejected
+  total completion 63.00 h, utilization 97.7%, worst light slowdown 120.83, worst heavy slowdown 10.00
+  Ana   longest wait  59.92 h, max slowdown 120.83
+  Ben   longest wait  54.00 h, max slowdown  10.00
+  Chen  longest wait  59.00 h, max slowdown  20.67
+  saved /tmp/tmpuy0jjr_0/burst-fifo-s0_summary.csv
+burst-fair-s0: 23 jobs accepted, 0 rejected
+  total completion 63.00 h, utilization 97.7%, worst light slowdown 12.83, worst heavy slowdown 10.50
+  Ana   longest wait   5.92 h, max slowdown  12.83
+  Ben   longest wait  57.00 h, max slowdown  10.50
+  Chen  longest wait   5.00 h, max slowdown   2.67
+  saved /tmp/tmpuy0jjr_0/burst-fair-s0_summary.csv
+ok
+test_c1_fixture_both_policies (test_gpu_sched.T2Correctness.test_c1_fixture_both_policies) ... ok
+test_c2_catches_missing_and_repeated (test_gpu_sched.T2Correctness.test_c2_catches_missing_and_repeated) ... ok
+test_interrupt_then_rerun (test_gpu_sched.T3Interrupted.test_interrupt_then_rerun) ... ok
+test_bad_rows (test_gpu_sched.T4InvalidInput.test_bad_rows) ... burst_bad-fair-s0: 23 jobs accepted, 4 rejected
+  rejected row 24 (job 24): asks for 10 GPUs; cluster has 8
+  rejected row 25 (job 25): run time must be positive
+  rejected row 26 (job 21): duplicate job_id 21
+  rejected row 27 (job 26): missing field gpus
+  total completion 63.00 h, utilization 97.7%, worst light slowdown 12.83, worst heavy slowdown 10.50
+  Ana   longest wait   5.92 h, max slowdown  12.83
+  Ben   longest wait  57.00 h, max slowdown  10.50
+  Chen  longest wait   5.00 h, max slowdown   2.67
+  saved /tmp/tmpu35c7e8l/out/burst_bad-fair-s0_summary.csv
+ok
+test_heavy_delay (test_gpu_sched.T5HeavyUserDelayed.test_heavy_delay) ... 
+    T5 fifo: Ana worst slowdown 30.50, Ben longest wait 24.00 h, total completion 49.00 h
+
+    T5 fair: Ana worst slowdown 6.50, Ben longest wait 49.00 h, total completion 55.00 h
+ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.346s
+
+OK

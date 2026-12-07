@@ -1,0 +1,21 @@
+T1 normal run: burst workload, both policies
+code version: ec87b530303d
+
+$ python3 gpu_sched.py run --workload workloads/burst.csv --policy fifo --seed 0 --out evidence/runs
+burst-fifo-s0: 23 jobs accepted, 0 rejected
+  total completion 63.00 h, utilization 97.7%, worst light slowdown 120.83, worst heavy slowdown 10.00
+  Ana   longest wait  59.92 h, max slowdown 120.83
+  Ben   longest wait  54.00 h, max slowdown  10.00
+  Chen  longest wait  59.00 h, max slowdown  20.67
+  saved evidence/runs/burst-fifo-s0_summary.csv
+exit code: 0
+
+$ python3 gpu_sched.py run --workload workloads/burst.csv --policy fair --seed 0 --out evidence/runs
+burst-fair-s0: 23 jobs accepted, 0 rejected
+  total completion 63.00 h, utilization 97.7%, worst light slowdown 12.83, worst heavy slowdown 10.50
+  Ana   longest wait   5.92 h, max slowdown  12.83
+  Ben   longest wait  57.00 h, max slowdown  10.50
+  Chen  longest wait   5.00 h, max slowdown   2.67
+  saved evidence/runs/burst-fair-s0_summary.csv
+exit code: 0
+
