@@ -2,6 +2,8 @@
 
 ## Progress note
 
+December 7 revision: Implemented and executed a local SQLite/process-worker feasibility prototype with synthetic inference. Normal and simulated lost-ack tests passed locally. One/two-worker synthetic benchmarks are recorded below. RabbitMQ, PostgreSQL, real inference and hosted CI remain unverified. See [README](README.md) and [raw local check](evidence/ci-local.txt).
+
 November 29 revision: Added records and keys, transaction pseudocode, normal and interrupted sequences, adverse/misuse cases, test specifications, baseline measurements and maintenance risks. Defined a proposed three-attempt policy and dead-letter handling. PostgreSQL concurrency, RabbitMQ recovery, actual workload and timing remain unverified.
 
 This revision makes the image-pipeline developer the primary user of the first prototype, rather than treating the driver map as an immediate deliverable. I narrowed the scope to reliable inference on a fixed highway-image batch, with an inspectable result viewer; external reports are deferred. In response to instructor feedback, I specified a saved-result/lost-acknowledgment retry, invalid-image outcomes, stable image/model keys, and a fair single-versus-two-worker comparison. I retained RabbitMQ with two workers as a provisional architecture, subject to measured completion and recovery benefits. The SQLite uniqueness experiment supports the database constraint only; it does not establish broker redelivery or PostgreSQL concurrency. Remaining risks include the actual crash-recovery behavior, timing on the chosen machine, and defining bounded retries. Next I will connect the model to the worker, record the exact workload and environment, and run baseline and failure tests.
@@ -101,6 +103,8 @@ These targets are preliminary and may need adjustment after measuring the single
 
 ## 4 Initial architecture
 
+**Implementation reconciliation:** The implemented slice uses a local SQLite job table instead of RabbitMQ/PostgreSQL, two Python processes and a synthetic inference function. The diagrams below describe the target architecture, not the running prototype.
+
 ### Context view
 
 The **pipeline developer / batch operator (primary user)** submits a fixed set of local highway image references and inspects status/results. The system runs the existing ML classifier and persists predictions. **WzSabre** and a possible driver-facing map are deferred, unvalidated integrations, not dependencies of the prototype or the initial Semester II result viewer.
@@ -132,11 +136,13 @@ flowchart TB
   I -->|read| W2
 ```
 
-**Responsibilities and deployment:** The producer validates identifiers and accessible file paths, creates pending records, and publishes jobs. RabbitMQ stores/delivers pending messages; each worker loads the **reused** existing model, reads the image, performs inference, and writes to PostgreSQL. The database stores image ID, model version, processing status, prediction, timestamps, and attempt/error metadata (final schema still under design). The inspection CLI reads saved state. For the initial experiment, the producer, RabbitMQ, PostgreSQL, and two Python worker **processes run on one development computer** (separate processes/containers as needed); this tests worker-process failure, not machine-level availability. Both workers must access the same local image files and weights. The producer, worker adapter, schema, and CLI are **built**; RabbitMQ, PostgreSQL, and trained model are **reused**. A synthetic delay or forced worker termination may be **simulated** for a reproducible crash test, but any simulation must be labeled and real model inference must be tested separately.
+**Responsibilities and deployment:** The producer validates identifiers and accessible file paths, creates pending records, and publishes jobs. RabbitMQ stores/delivers pending messages; each worker loads the **reused** existing model, reads the image, performs inference, and writes to PostgreSQL. The database stores image ID, model version, processing status, prediction, timestamps, and attempt/error metadata (final schema still under design). The inspection CLI reads saved state. For the initial experiment, the producer, RabbitMQ, PostgreSQL, and two Python worker **processes run on one development computer** (separate processes/containers as needed); this tests worker-process failure, not machine-level availability. Both workers must access the same local image files and weights. The producer, worker adapter, schema, and CLI are **planned**; RabbitMQ, PostgreSQL, and trained model are **reused**. A synthetic delay or forced worker termination may be **simulated** for a reproducible crash test, but any simulation must be labeled and real model inference must be tested separately.
 
 **Communication and recovery:** Publish persistent messages to a durable queue; workers use manual acknowledgment and prefetch of one. A worker writes and commits a result before `basic_ack`. If a process dies before acknowledgment, RabbitMQ can redeliver its unacknowledged message to the surviving consumer. On retry, the database unique key prevents another authoritative row. If the DB is unavailable, do not acknowledge; record/observe the failure and stop the consumer and restart after database restoration. RabbitMQ alone does not track application-level completion status.
 
 ## 5 Components and critical interface
+
+**Implementation reconciliation:** The implemented interfaces are init, worker, recover and snapshot in [pipeline.py](pipeline.py). The harness prints inspection output; no standalone CLI or real model adapter exists. The table below describes target interfaces.
 
 | Component | Responsibility | Input / output | Saved state / location |
 |---|---|---|---|
@@ -181,6 +187,8 @@ flowchart TB
 
 ## 6 Data design
 
+**Implementation reconciliation:** The implemented SQLite schema has jobs(id,state,owner), results(id,model,prediction) with a composite primary key, and attempts(id,worker,outcome). Each run uses a fresh database. Full batch metadata, foreign keys and immutable image/model hashes are not implemented. The following is the target schema.
+
 All records below are proposed PostgreSQL records unless otherwise stated. Sample values are illustrative, not measured predictions.
 
 | Record / owner | Fields (type and example) | Key / relationship |
@@ -197,6 +205,8 @@ Images and weights persist as read-only local files; PostgreSQL persists metadat
 **Rules:** CR-1 is enforced across batches by the result primary key. Never overwrite a result on retry. A changed image or model configuration requires a new identity. Jobs transition from pending to processing to completed or failed; processing can be retried. A completed job cannot be downgraded. A failed job is terminal for that batch; an explicit new batch may retry it. A completed job must reference an existing result; a failed job need not have one (another batch may independently succeed). Attempt rows are append-only except for their outcome and end time; an unfinished attempt is not proof of a live worker. Attempt count is derived from rows, not independently incremented. All timestamps use UTC. See [T2 and T3](#10-test-plan).
 
 ## 7 Algorithm and sequences
+
+**Implementation reconciliation:** The implemented worker claims a pending job in a SQLite transaction, checks for a saved result, simulates inference, commits the result and then marks the job completed as a simulated acknowledgment. The supervisor resets claims after confirmed worker exit. Unlike the target algorithm, completion and result commit are separate; retries and validation are not implemented. The sequences below are target behavior.
 
 ### Critical operation: process_image_job
 
@@ -291,6 +301,8 @@ sequenceDiagram
 
 ## 8 Adverse scenarios and misuse
 
+**Implementation reconciliation:** Only A2 is exercised in the local simulation: W1 exits after result commit, the supervisor resets its claim, and W2 starts and reuses the result. Actual broker redelivery, a continuously available W2, and other adverse cases remain untested.
+
 | Scenario | What remains saved | Caller observation | Recovery / response |
 |---|---|---|---|
 | A1: Worker killed before result commit | Job and started attempt; no new result | Processing until redelivery | Surviving worker retries; T4 |
@@ -304,57 +316,62 @@ Malformed envelopes that cannot be linked to a registered job go to a configured
 
 ## 9 Smallest implementation path and feasibility experiment
 
-**Smallest useful vertical slice:** First, run one image through the existing model and save one result. Next, add a 10-image batch producer and status inspection. Then connect one RabbitMQ consumer, enable manual acknowledgments, and add a second identical worker. Finally, compare the same specified 20-image batch under one and two workers, and separately stop a worker **after committing IMG-017/M1 but before acknowledgment** to verify the retry and final row count. Do not build the driver map or live WzSabre integration for this slice.
+### Working local vertical slice — December 7
 
-### Feasibility experiment FE-1 — Duplicate result constraint (conducted November 22, 2026)
+Run `python pipeline.py test` from the repository root. The harness registers jobs in SQLite, launches worker processes, stores synthetic predictions, marks jobs completed and prints persisted state. See [README](README.md), [implementation](pipeline.py) and [local CI output](evidence/ci-local.txt).
 
-- **Question:** Can a database-enforced composite key prevent a retry from creating a second authoritative prediction for the same image and model version (CR-1)?
-- **Procedure:** Use an in-memory SQLite database as a **database-constraint simulation**, create `results(image_id, model_version, prediction)` with `PRIMARY KEY(image_id, model_version)`, insert one prediction for `highway-001`/`v1`, attempt a conflicting second insert, then try `ON CONFLICT ... DO NOTHING` and count rows for that key. This experiment uses illustrative predictions, not the trained model.
-- **Actual evidence:** The second plain insert raised `IntegrityError: UNIQUE constraint failed: results.image_id, results.model_version`. The conflict-safe insertion completed without adding a row. The final count for `(highway-001, v1)` was **1**.
-- **Finding:** A composite uniqueness constraint blocks duplicate authoritative rows in this sequential SQLite test. It does **not** prove the PostgreSQL implementation, concurrent writes, message redelivery, or recovery time.
-- **Resulting decision:** Keep DR-2's composite key and conflict-safe insert. Repeat the test in PostgreSQL with two concurrent writers before claiming CR-1 is fully verified.
+| Part | Status |
+|---|---|
+| Job registration, process workers, result uniqueness, inspection snapshots | Implemented and locally tested |
+| Python multiprocessing and SQLite | Reused standard-library components |
+| Inference and acknowledgment | Simulated: deterministic synthetic output after 20 ms sleep; completion flag substitutes for ack |
+| Crash recovery | Actual deliberate process exit; supervisor resets claim and starts replacement worker |
+| RabbitMQ, PostgreSQL, trained model, real images | Not implemented; services and model assets unavailable in this environment |
+| Hosted CI | Configurations supplied for GitHub and Bitbucket; remote execution blocked by lack of repository access |
+| Validation, retry limits, dead-letter queue, durable restart CLI | Incomplete |
 
-**Reproducible experiment snippet:**
+Local CI-equivalent check: `sh ci.sh` compiled the source and ran both tests, exit 0. [Raw output](evidence/ci-local.txt), [source revision hashes](evidence/revision.txt), [Bitbucket configuration](bitbucket-pipelines.yml). No hosted CI run or Git commit is claimed.
 
-```python
-import sqlite3
-c = sqlite3.connect(':memory:')
-c.execute('CREATE TABLE results(image_id TEXT, model_version TEXT, prediction TEXT, PRIMARY KEY(image_id, model_version))')
-c.execute("INSERT INTO results VALUES ('highway-001','v1','true')")
-try:
-    c.execute("INSERT INTO results VALUES ('highway-001','v1','false')")
-except sqlite3.IntegrityError as error:
-    print(type(error).__name__, error)
-c.execute("INSERT INTO results VALUES ('highway-001','v1','false') ON CONFLICT(image_id, model_version) DO NOTHING")
-print(c.execute("SELECT COUNT(*) FROM results WHERE image_id='highway-001' AND model_version='v1'").fetchone()[0])  # 1
-```
+The earlier November 22 FE-1 SQLite uniqueness experiment reported a duplicate insert rejection and final count of one. The new prototype exercises conflict-safe storage and saved-result reuse but does not establish PostgreSQL concurrent-write behavior.
 
-**Pending FE-2 (not yet performed):** Run RabbitMQ + two real worker processes; log job IDs, worker IDs, delivery/retry count, timestamps, and database row count. Stop a worker after saving IMG-017/M1 but before acknowledging; verify redelivery, the attempt log, exactly one authoritative row, and completion/acknowledgment by the surviving worker; measure recovery against QT-2. Repeat a 20-image no-failure batch with one and two workers for QT-1. **No measured throughput or crash-recovery outcome is claimed yet.**
+## 10 Test plan and execution results
 
-### Refined implementation order
+### T1 — normal local test
 
-1. Create PostgreSQL schema and immutable manifest; connect existing model adapter; verify one real inference and saved result (T1).
-2. Add producer registration, publisher confirms, manual acknowledgments, prefetch one, attempt logging and inspection CLI.
-3. Implement terminal errors, bounded retries and dead-letter routing; test simultaneous writes (T2) and invalid inputs (T5).
-4. Add a controlled pause after commit and before ack; execute T3 and T4 with two workers.
-5. Freeze workload and environment; execute baseline measurements (T6). Record actual results separately from expectations and reconsider DR-1 if benefits are absent.
+- Setup: fresh temporary SQLite database, 10 synthetic jobs, two worker processes, model identifier SIM1.
+- Expected: 10 completed jobs and 10 unique results; no missing jobs.
+- Actual: 10 completed jobs and 10 stored results; assertions passed. This validates synthetic processing, not real inference (FR-2 remains open).
+- Revision: local prototype v0.1, exact source [SHA-256 hashes](evidence/revision.txt); no Git revision available.
+- Raw evidence: [CI log](evidence/ci-local.txt).
 
-## 10 Test plan
+### T3 — selected adverse test (A2)
 
-All tests below are planned; expected results are specified before execution. FE-1 is the only previously conducted constraint experiment.
+- Setup: fresh database with one synthetic job; W1 commits a result and deliberately exits with code 17 before simulated acknowledgment. Supervisor joins W1, resets its claim, then starts W2.
+- Expected: one saved result before recovery; W2 reuses it unchanged; two attempts and one completed job afterward.
+- Actual: exit 17, one claimed job and one saved result before reset; one claim reset; final one completed job, one unchanged result, attempts W1 saved and W2 reused. Measured reset-to-replacement-exit interval 0.008143 s. This is not broker redelivery latency.
+- Revision and raw evidence: [source hashes](evidence/revision.txt), [CI log](evidence/ci-local.txt).
+- Outcome: simulation passed; FR-4 and QT-2 remain unverified because no RabbitMQ or continuously running surviving worker was used. Recovery plan: implement manual acknowledgments in RabbitMQ, PostgreSQL transactions, start both consumers before submission, kill W1 at the post-commit pause, verify broker redelivery and W2 reuse/ack with logs and SQL.
 
-| Test / requirement | Setup and procedure | Expected result / pass condition |
-|---|---|---|
-| T1 / FR-1, FR-2, FR-5 | Fresh DB; submit 10 valid images with M1; inspect after processing | 10 registered and completed jobs, 10 valid predictions, no missing or failed jobs |
-| T2 / CR-1 | Two workers process the same image/model key in different batches; synchronize before insert; repeat submission | Exactly one result row; both jobs completed; winning prediction unchanged; attempts visible |
-| T3 / FR-4, CR-1, QT-2 | Kill W1 at post-commit/pre-ack pause for IMG-017/M1; W2 available | One unchanged result, retry attempt marked reused, final ack; recovery within proposed 60 s |
-| T4 / FR-4, QT-2 | Kill W1 after attempt registration but before result commit | W2 completes interrupted job within proposed 60 s; one result row |
-| T5 / FR-5 | Register valid image reference then make file unreadable/corrupt before delivery | Terminal failed job with specific error, no result for fresh key, no endless redelivery |
-| T6 / FR-3, QT-1 | Same 20 valid images in sequential baseline, queued one-worker and queued two-worker modes | All 20 eventually complete; report whether at least 19 complete by 120 s in two-worker mode; no failures; report measured differences without assuming speedup |
+### T6 — measured synthetic benchmark
 
-**Baseline and measurement:** The sequential single-worker baseline uses the same model, preprocessing, database schema and image manifest without RabbitMQ. A queued single-worker control separates broker overhead from parallelism. Run each mode three times with fresh job/result state and preloaded model weights; alternate run order. Record machine CPU/GPU, RAM, software versions, checkpoint hash, image checksums/resolutions and worker count. Measure wall-clock time from batch submission to all jobs terminal using a monotonic clock; report median and individual times, throughput (completed images / seconds), completed by 120 s, failures and missing jobs. For T3/T4 measure from forced termination to surviving worker's committed terminal outcome and acknowledgment; T3 also records time to reuse/ack because the result was already saved. Verify row counts and attempt outcomes with SQL, and acknowledgment with broker/worker logs. Actual hardware, manifest and timings remain to be recorded.
+Same 20 synthetic jobs, 20 ms sleep per job, fresh SQLite state, three alternating runs per worker count. Wall-clock seconds include database setup, worker startup and completion/inspection. One-worker local mode is the meaningful reference for this simulation; it is not the intended real-model sequential baseline.
+
+| Workers | Run 1 (s) | Run 2 (s) | Run 3 (s) | Median (s) | Jobs/s |
+|---|---:|---:|---:|---:|---:|
+| 1 | 0.464392 | 0.457172 | 0.472805 | 0.464392 | 43.07 |
+| 2 | 0.243546 | 0.243311 | 0.241528 | 0.243311 | 82.20 |
+
+Observed synthetic speedup: 1.91x. All six runs completed 20/20 jobs, no missing or failed jobs. Environment: environment: 3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0] Linux-6.18.64-x86_64-with-glibc2.41 cpu_count= 5 sqlite= 3.46.1. No GPU or trained model used. [Raw benchmark output](evidence/benchmark.txt). Sleep-based workloads overlap easily and do not predict CPU inference performance. QT-1 and QT-2 remain targets, not achieved real-system measurements.
+
+### Remaining acceptance tests
+
+T2: concurrent PostgreSQL inserts across batches; T4: worker killed before commit; T5: corrupt image terminal failure; T6: repeat with actual fixed image manifest, checkpoint, preprocessing, sequential baseline and queued one/two-worker modes. Record CPU/RAM, model hashes, errors and elapsed time. No results claimed for these outstanding tests.
 
 ## 11 Risks and maintenance
+
+### Startup and recovery
+
+From the repository root run `python pipeline.py test`, `python pipeline.py benchmark`, and `sh ci.sh`. See [README](README.md). The local supervisor confirms worker exit before resetting its claimed job; a replacement worker checks the saved result before inference. For a hung run, stop the harness and rerun with fresh state; persistent restart recovery is not implemented. For the target deployment, start PostgreSQL and RabbitMQ, initialize schema and queue, verify shared image/model paths, start consumers, then submit the manifest. If a worker fails, inspect unacknowledged messages and attempts; restore dependencies before restarting consumers. These target startup steps are not yet executable commands.
 
 | Risk | Mitigation / maintenance |
 |---|---|
@@ -377,6 +394,8 @@ Maintain pinned dependency versions, schema migrations, structured logs, and a r
 | November 23, 2026 | Re-centered primary user, revised tests and failure outcomes, incorporated instructor feedback | Sections 1–5, 9, 12 |
 
 | November 29, 2026 | Added data design, algorithm, failure handling, tests and maintenance plan | Sections 5–12 |
+
+| December 7, 2026 | Local prototype, tests, benchmark, startup/recovery instructions | Sections 4–11; feedback record unchanged |
 
 ### Feedback and response record
 
