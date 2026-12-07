@@ -983,6 +983,22 @@ Script [experiments/desk_check_a4.py](experiments/desk_check_a4.py) is a short, 
 
 **Reconciled with Sections 4 to 8.** Writing the code changed six things in the design, each marked in its section: the sample quantile read and the bound rule for partial answers (5.2), `merge_seconds` moving to timing.csv (6.1, 6.3), the explicit delivery loop (7.2), the dirty hash and the renamed results.csv (7.3), and the missing `.gitignore` (8.2). No component, record or error code exists in the code without a matching entry in Sections 5 to 8.
 
+### 9.7 Recorded CI check
+
+GitHub Actions runs [.github/workflows/ci-zihad.yml](.github/workflows/ci-zihad.yml) on every push to `zihad-patwary`: it installs [requirements.txt](requirements.txt), runs all tests, runs the ordinary example through the command line, and runs the Q4 benchmark on a small workload.
+
+| Field | Recorded value |
+|---|---|
+| Run | [47733916842](https://github.com/tanviriss/csc59866-fall2026-senior-project-group/actions/runs/47733916842), attempt 1, triggered by the push |
+| Revision | `733fc81c6ee39054c37929352351b8c551dce398`. Its simulator code is the same as `303fe4ec6548`, which produced the evidence in Section 10. The commit added only evidence and documents |
+| Environment | GitHub hosted `ubuntu-latest` (image ubuntu-26.04), Python 3.12.16, ddsketch 3.0.1, numpy 2.5.5, pytest 9.2.0 |
+| Time | December 6, 2026, 9:11 to 9:12 p.m. New York time, 31 seconds |
+| Result | **Success.** Every step passed |
+| Output | 27 passed in 11.41 s. The ordinary example logged `FINISHED 12 rows from 1 parts`. The benchmark ran 6 of 6 runs under 1 second, and at these small sizes (1 and 2 million latencies) the exact sort, at 0.013 and 0.025 s, was faster than the coordinator, at 0.116 and 0.123 s. Section 10.10 shows the coordinator ahead only from 10 million latencies |
+| Raw evidence | [evidence/a5_ci_run.txt](evidence/a5_ci_run.txt): the run's metadata and full log from `gh run view --log` |
+
+Later commits on the branch run the same workflow. A commit whose run fails is not used for results (Section 11.1).
+
 ## 10 Testing and verification
 
 Expected results were fixed in Assignment 4, before any simulator code existed. Assignment 5 ran the tests against the simulator, and the Status column says what happened. Sections 10.7 to 10.12 report the evidence. The desk check in Section 9.5 was a throwaway prototype and is not counted as a test result. The full grid runs in Assignment 6.
@@ -1310,13 +1326,13 @@ The `evidence/` directory holds the Assignment 3 feasibility results, the Assign
 ### Final document check
 
 - [ ] Terms and examples make the project understandable to a beginner.
-- [ ] All twelve sections contain project specific content.
-- [ ] Requirements connect to design and tests.
-- [ ] Architecture, components, data, and algorithms agree.
-- [ ] Targets and plans are separate from observations.
-- [ ] Tables, images, pseudocode, references, and evidence links render correctly.
+- [x] All twelve sections contain project specific content.
+- [x] Requirements connect to design and tests.
+- [x] Architecture, components, data, and algorithms agree.
+- [x] Targets and plans are separate from observations.
+- [x] Tables, images, pseudocode, references, and evidence links render correctly.
 - [ ] Images have alternative text, captions, and readable labels.
-- [ ] Run instructions and evidence support reproduction.
+- [x] Run instructions and evidence support reproduction.
 - [ ] I am prepared to present my work and orally review the same selected group mate.
-- [ ] Remaining work and maintenance needs are explicit.
-- [ ] Instructional placeholders are removed from the final submission.
+- [x] Remaining work and maintenance needs are explicit.
+- [x] Instructional placeholders are removed from the final submission.

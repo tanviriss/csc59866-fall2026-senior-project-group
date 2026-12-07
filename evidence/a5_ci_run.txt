@@ -1,0 +1,288 @@
+Recorded CI check, Assignment 5 (DESIGN.md Section 9.7)
+
+Workflow:   .github/workflows/ci-zihad.yml ("CI zihad-patwary"), triggered by push to zihad-patwary
+Run:        47733916842, attempt 1
+URL:        https://github.com/tanviriss/csc59866-fall2026-senior-project-group/actions/runs/47733916842
+Event:      push
+Revision:   733fc81c6ee39054c37929352351b8c551dce398 (code identical to 303fe4ec6548; that commit added evidence and documents only)
+Started:    2026-12-07T02:11:36Z (December 6, 9:11 p.m. New York time)
+Finished:   2026-12-07T02:12:07Z
+Result:     success
+Runner:     GitHub hosted ubuntu-latest (image ubuntu-26.04), Python 3.12.16
+Steps:      Set up job: success
+            actions/checkout@v4: success
+            actions/setup-python@v5: success
+            Install dependencies: success (ddsketch 3.0.1, numpy 2.5.5, pytest 9.2.0)
+            Tests T1 to T4, T6 to T9 and T15: success, 27 passed in 11.41 s
+            Ordinary example through the command line (T3 path): success
+            Answer speed benchmark, small CI workload (Q4): success, 6 of 6 runs under 1 s
+
+Full log as returned by: gh run view 47733916842 --repo tanviriss/csc59866-fall2026-senior-project-group --log
+--------------------------------------------------------------------------------
+tests	Set up job	﻿2026-12-07T02:11:40.5574171Z Current runner version: '2.338.2'
+tests	Set up job	2026-12-07T02:11:40.5599423Z ##[group]Runner Image Provisioner
+tests	Set up job	2026-12-07T02:11:40.5600685Z Hosted Compute Agent
+tests	Set up job	2026-12-07T02:11:40.5601307Z Version: 20261111.635
+tests	Set up job	2026-12-07T02:11:40.5601996Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+tests	Set up job	2026-12-07T02:11:40.5602771Z Build Date: 2026-11-11T01:49:01Z
+tests	Set up job	2026-12-07T02:11:40.5603444Z Worker ID: {3e1a4217-7b3f-42da-8177-89611e6fad3b}
+tests	Set up job	2026-12-07T02:11:40.5604241Z Region: westus
+tests	Set up job	2026-12-07T02:11:40.5604783Z Cloud: Azure
+tests	Set up job	2026-12-07T02:11:40.5605353Z ##[endgroup]
+tests	Set up job	2026-12-07T02:11:40.5606831Z ##[group]Operating System
+tests	Set up job	2026-12-07T02:11:40.5607502Z Ubuntu
+tests	Set up job	2026-12-07T02:11:40.5608159Z 26.04.1
+tests	Set up job	2026-12-07T02:11:40.5608667Z LTS
+tests	Set up job	2026-12-07T02:11:40.5609207Z ##[endgroup]
+tests	Set up job	2026-12-07T02:11:40.5609817Z ##[group]Runner Image
+tests	Set up job	2026-12-07T02:11:40.5610722Z Image: ubuntu-26.04
+tests	Set up job	2026-12-07T02:11:40.5611469Z Version: 20261129.15.1
+tests	Set up job	2026-12-07T02:11:40.5612537Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+tests	Set up job	2026-12-07T02:11:40.5614386Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+tests	Set up job	2026-12-07T02:11:40.5615345Z ##[endgroup]
+tests	Set up job	2026-12-07T02:11:40.5616961Z ##[group]GITHUB_TOKEN Permissions
+tests	Set up job	2026-12-07T02:11:40.5618843Z Contents: read
+tests	Set up job	2026-12-07T02:11:40.5619585Z Metadata: read
+tests	Set up job	2026-12-07T02:11:40.5620146Z Packages: read
+tests	Set up job	2026-12-07T02:11:40.5621139Z ##[endgroup]
+tests	Set up job	2026-12-07T02:11:40.5623207Z Secret source: Actions
+tests	Set up job	2026-12-07T02:11:40.5624106Z Cache mode: write
+tests	Set up job	2026-12-07T02:11:40.5624963Z Prepare workflow directory
+tests	Set up job	2026-12-07T02:11:40.6008576Z Prepare all required actions
+tests	Set up job	2026-12-07T02:11:40.6095893Z Getting action download info
+tests	Set up job	2026-12-07T02:11:40.9824660Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+tests	Set up job	2026-12-07T02:11:41.0797039Z Download action repository 'actions/setup-python@v5' (SHA:a26af69be951a213d495a4c3e4e4022e16d87065)
+tests	Set up job	2026-12-07T02:11:41.2481662Z Complete job name: tests
+tests	Run actions/checkout@v4	﻿2026-12-07T02:11:41.3357470Z ##[group]Run actions/checkout@v4
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3358402Z with:
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3359011Z   repository: tanviriss/csc59866-fall2026-senior-project-group
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3363242Z   token: ***
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3363701Z   ssh-strict: true
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3364154Z   ssh-user: git
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3364607Z   persist-credentials: true
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3365105Z   clean: true
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3365559Z   sparse-checkout-cone-mode: true
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3366096Z   fetch-depth: 1
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3366541Z   fetch-tags: false
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3366987Z   show-progress: true
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3367435Z   lfs: false
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3367847Z   submodules: false
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3368299Z   set-safe-directory: true
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3368806Z   allow-unsafe-pr-checkout: false
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.3369580Z ##[endgroup]
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.6662126Z Syncing repository: tanviriss/csc59866-fall2026-senior-project-group
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.6665397Z ##[group]Getting Git version info
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.6667488Z Working directory is '/home/runner/work/csc59866-fall2026-senior-project-group/csc59866-fall2026-senior-project-group'
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.6670064Z [command]/usr/bin/git version
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.6701639Z git version 2.56.1
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.6732364Z ##[endgroup]
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.6775391Z Temporarily overriding HOME='/home/runner/work/_temp/f0b8b977-467d-45e8-8e00-f9a9dd9e98ce' before making global git config changes
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.6778265Z Adding repository directory to the temporary git global config as a safe directory
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.6783475Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/csc59866-fall2026-senior-project-group/csc59866-fall2026-senior-project-group
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.6864148Z Deleting the contents of '/home/runner/work/csc59866-fall2026-senior-project-group/csc59866-fall2026-senior-project-group'
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.6867220Z ##[group]Initializing the repository
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.6875701Z [command]/usr/bin/git init /home/runner/work/csc59866-fall2026-senior-project-group/csc59866-fall2026-senior-project-group
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.6996888Z hint: Using 'master' as the name for the initial branch. This default branch name
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.6998329Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.6999686Z hint: to use in all of your new repositories, which will suppress this warning,
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7000823Z hint: call:
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7001334Z hint:
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7002199Z hint: 	git config --global init.defaultBranch <name>
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7002968Z hint:
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7003677Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7005207Z hint: 'development'. The just-created branch can be renamed via this command:
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7006512Z hint:
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7007238Z hint: 	git branch -m <name>
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7008063Z hint:
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7009101Z hint: Disable this message with "git config set advice.defaultBranchName false"
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7023161Z Initialized empty Git repository in /home/runner/work/csc59866-fall2026-senior-project-group/csc59866-fall2026-senior-project-group/.git/
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7037566Z [command]/usr/bin/git remote add origin https://github.com/tanviriss/csc59866-fall2026-senior-project-group
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7093709Z ##[endgroup]
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7095489Z ##[group]Disabling automatic garbage collection
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7100316Z [command]/usr/bin/git config --local gc.auto 0
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7146604Z ##[endgroup]
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7147914Z ##[group]Setting up auth
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7154640Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7194375Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7729456Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.7778458Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.8083967Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.8111372Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.8392450Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.8434386Z ##[endgroup]
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.8435269Z ##[group]Fetching the repository
+tests	Run actions/checkout@v4	2026-12-07T02:11:41.8447003Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +733fc81c6ee39054c37929352351b8c551dce398:refs/remotes/origin/zihad-patwary
+tests	Run actions/checkout@v4	2026-12-07T02:11:42.4552119Z From https://github.com/tanviriss/csc59866-fall2026-senior-project-group
+tests	Run actions/checkout@v4	2026-12-07T02:11:42.4556317Z  * [new ref]         733fc81c6ee39054c37929352351b8c551dce398 -> origin/zihad-patwary
+tests	Run actions/checkout@v4	2026-12-07T02:11:42.4564244Z ##[endgroup]
+tests	Run actions/checkout@v4	2026-12-07T02:11:42.4566846Z ##[group]Determining the checkout info
+tests	Run actions/checkout@v4	2026-12-07T02:11:42.4568392Z ##[endgroup]
+tests	Run actions/checkout@v4	2026-12-07T02:11:42.4569295Z [command]/usr/bin/git sparse-checkout disable
+tests	Run actions/checkout@v4	2026-12-07T02:11:42.4621484Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+tests	Run actions/checkout@v4	2026-12-07T02:11:42.4652417Z ##[group]Checking out the ref
+tests	Run actions/checkout@v4	2026-12-07T02:11:42.4663403Z [command]/usr/bin/git checkout --progress --force -B zihad-patwary refs/remotes/origin/zihad-patwary
+tests	Run actions/checkout@v4	2026-12-07T02:11:42.4878556Z Switched to a new branch 'zihad-patwary'
+tests	Run actions/checkout@v4	2026-12-07T02:11:42.4885962Z branch 'zihad-patwary' set up to track 'origin/zihad-patwary'.
+tests	Run actions/checkout@v4	2026-12-07T02:11:42.4893453Z ##[endgroup]
+tests	Run actions/checkout@v4	2026-12-07T02:11:42.4940018Z [command]/usr/bin/git log -1 --format=%H
+tests	Run actions/checkout@v4	2026-12-07T02:11:42.4967826Z 733fc81c6ee39054c37929352351b8c551dce398
+tests	Run actions/setup-python@v5	﻿2026-12-07T02:11:42.5381029Z ##[group]Run actions/setup-python@v5
+tests	Run actions/setup-python@v5	2026-12-07T02:11:42.5382416Z with:
+tests	Run actions/setup-python@v5	2026-12-07T02:11:42.5383346Z   python-version: 3.12
+tests	Run actions/setup-python@v5	2026-12-07T02:11:42.5384415Z   check-latest: false
+tests	Run actions/setup-python@v5	2026-12-07T02:11:42.5394685Z   token: ***
+tests	Run actions/setup-python@v5	2026-12-07T02:11:42.5395694Z   update-environment: true
+tests	Run actions/setup-python@v5	2026-12-07T02:11:42.5396849Z   allow-prereleases: false
+tests	Run actions/setup-python@v5	2026-12-07T02:11:42.5397990Z   freethreaded: false
+tests	Run actions/setup-python@v5	2026-12-07T02:11:42.5399007Z ##[endgroup]
+tests	Run actions/setup-python@v5	2026-12-07T02:11:42.6787654Z ##[group]Installed versions
+tests	Run actions/setup-python@v5	2026-12-07T02:11:42.6933691Z (node:2538) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+tests	Run actions/setup-python@v5	2026-12-07T02:11:42.6935307Z (Use `node --trace-deprecation ...` to show where the warning was created)
+tests	Run actions/setup-python@v5	2026-12-07T02:11:42.6936257Z Successfully set up CPython (3.12.16)
+tests	Run actions/setup-python@v5	2026-12-07T02:11:42.6937464Z ##[endgroup]
+tests	Install dependencies	﻿2026-12-07T02:11:42.7225899Z ##[group]Run pip install -r requirements.txt
+tests	Install dependencies	2026-12-07T02:11:42.7226528Z [36;1mpip install -r requirements.txt[0m
+tests	Install dependencies	2026-12-07T02:11:42.7301563Z shell: /usr/bin/bash -e {0}
+tests	Install dependencies	2026-12-07T02:11:42.7301938Z env:
+tests	Install dependencies	2026-12-07T02:11:42.7302270Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Install dependencies	2026-12-07T02:11:42.7302811Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+tests	Install dependencies	2026-12-07T02:11:42.7303317Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Install dependencies	2026-12-07T02:11:42.7303758Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Install dependencies	2026-12-07T02:11:42.7304201Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Install dependencies	2026-12-07T02:11:42.7304647Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+tests	Install dependencies	2026-12-07T02:11:42.7305025Z ##[endgroup]
+tests	Install dependencies	2026-12-07T02:11:43.5724651Z Collecting ddsketch==3.0.1 (from -r requirements.txt (line 1))
+tests	Install dependencies	2026-12-07T02:11:43.6020721Z   Downloading ddsketch-3.0.1-py3-none-any.whl.metadata (5.4 kB)
+tests	Install dependencies	2026-12-07T02:11:43.8491799Z Collecting numpy>=2.0 (from -r requirements.txt (line 2))
+tests	Install dependencies	2026-12-07T02:11:43.8527010Z   Downloading numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl.metadata (6.6 kB)
+tests	Install dependencies	2026-12-07T02:11:43.8852276Z Collecting pytest>=8.0 (from -r requirements.txt (line 3))
+tests	Install dependencies	2026-12-07T02:11:43.8886560Z   Downloading pytest-9.2.0-py3-none-any.whl.metadata (7.9 kB)
+tests	Install dependencies	2026-12-07T02:11:43.9099249Z Collecting six (from ddsketch==3.0.1->-r requirements.txt (line 1))
+tests	Install dependencies	2026-12-07T02:11:43.9142690Z   Downloading six-1.17.0-py2.py3-none-any.whl.metadata (1.7 kB)
+tests	Install dependencies	2026-12-07T02:11:43.9323288Z Collecting iniconfig>=2 (from pytest>=8.0->-r requirements.txt (line 3))
+tests	Install dependencies	2026-12-07T02:11:43.9362144Z   Downloading iniconfig-2.3.1-py3-none-any.whl.metadata (2.8 kB)
+tests	Install dependencies	2026-12-07T02:11:43.9572813Z Collecting packaging>=24 (from pytest>=8.0->-r requirements.txt (line 3))
+tests	Install dependencies	2026-12-07T02:11:43.9612058Z   Downloading packaging-26.4-py3-none-any.whl.metadata (3.5 kB)
+tests	Install dependencies	2026-12-07T02:11:43.9798229Z Collecting pluggy<2,>=1.6 (from pytest>=8.0->-r requirements.txt (line 3))
+tests	Install dependencies	2026-12-07T02:11:43.9938878Z   Downloading pluggy-1.7.0-py3-none-any.whl.metadata (5.0 kB)
+tests	Install dependencies	2026-12-07T02:11:44.0181538Z Collecting pygments>=2.15 (from pytest>=8.0->-r requirements.txt (line 3))
+tests	Install dependencies	2026-12-07T02:11:44.0219678Z   Downloading pygments-2.21.0-py3-none-any.whl.metadata (2.5 kB)
+tests	Install dependencies	2026-12-07T02:11:44.0326384Z Downloading ddsketch-3.0.1-py3-none-any.whl (19 kB)
+tests	Install dependencies	2026-12-07T02:11:44.0383553Z Downloading numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (15.7 MB)
+tests	Install dependencies	2026-12-07T02:11:44.1335692Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 15.7/15.7 MB 174.9 MB/s  0:00:00
+tests	Install dependencies	2026-12-07T02:11:44.1373818Z Downloading pytest-9.2.0-py3-none-any.whl (411 kB)
+tests	Install dependencies	2026-12-07T02:11:44.1502024Z Downloading pluggy-1.7.0-py3-none-any.whl (27 kB)
+tests	Install dependencies	2026-12-07T02:11:44.1560968Z Downloading iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+tests	Install dependencies	2026-12-07T02:11:44.1627941Z Downloading packaging-26.4-py3-none-any.whl (140 kB)
+tests	Install dependencies	2026-12-07T02:11:44.1682243Z Downloading pygments-2.21.0-py3-none-any.whl (1.3 MB)
+tests	Install dependencies	2026-12-07T02:11:44.1776441Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.3/1.3 MB 143.3 MB/s  0:00:00
+tests	Install dependencies	2026-12-07T02:11:44.1869986Z Downloading six-1.17.0-py2.py3-none-any.whl (11 kB)
+tests	Install dependencies	2026-12-07T02:11:44.2955929Z Installing collected packages: six, pygments, pluggy, packaging, numpy, iniconfig, pytest, ddsketch
+tests	Install dependencies	2026-12-07T02:11:47.4046465Z 
+tests	Install dependencies	2026-12-07T02:11:47.4068451Z Successfully installed ddsketch-3.0.1 iniconfig-2.3.1 numpy-2.5.5 packaging-26.4 pluggy-1.7.0 pygments-2.21.0 pytest-9.2.0 six-1.17.0
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	﻿2026-12-07T02:11:47.4679001Z ##[group]Run python -m pytest -v
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.4679373Z [36;1mpython -m pytest -v[0m
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.4714380Z shell: /usr/bin/bash -e {0}
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.4714640Z env:
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.4714910Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.4715352Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.4715788Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.4716172Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.4716592Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.4716980Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.4717304Z ##[endgroup]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.7463877Z ============================= test session starts ==============================
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.7465221Z platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /opt/hostedtoolcache/Python/3.12.16/x64/bin/python
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.7466370Z cachedir: .pytest_cache
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.7467257Z rootdir: /home/runner/work/csc59866-fall2026-senior-project-group/csc59866-fall2026-senior-project-group
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.7468247Z configfile: pytest.ini
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.7468661Z testpaths: tests
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.9271234Z collecting ... collected 27 items
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:47.9271869Z 
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:48.0026030Z tests/test_fleetsim.py::test_T1_partition_counts_and_shares PASSED       [  3%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:48.1441730Z tests/test_fleetsim.py::test_T2_summaries_within_budget[512] PASSED      [  7%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:48.2836298Z tests/test_fleetsim.py::test_T2_summaries_within_budget[2048] PASSED     [ 11%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:48.4257939Z tests/test_fleetsim.py::test_T2_summaries_within_budget[8192] PASSED     [ 14%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:48.5773399Z tests/test_fleetsim.py::test_T2_summaries_within_budget[32768] PASSED    [ 18%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:48.5779346Z tests/test_fleetsim.py::test_T2_decision1_alpha_per_budget PASSED        [ 22%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:49.2104140Z tests/test_fleetsim.py::test_T2_digests_match_assignment4_desk_check PASSED [ 25%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:49.2190825Z tests/test_fleetsim.py::test_exact_reference_conventions PASSED          [ 29%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:49.8864563Z tests/test_fleetsim.py::test_T3_ordinary_example_end_to_end PASSED       [ 33%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:50.4275552Z tests/test_fleetsim.py::test_T4_small_grid_rows_and_rerun PASSED         [ 37%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:50.5387083Z tests/test_fleetsim.py::test_T6_merge_order_and_grouping[2048] PASSED    [ 40%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:50.6534654Z tests/test_fleetsim.py::test_T6_merge_order_and_grouping[8192] PASSED    [ 44%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:50.7704679Z tests/test_fleetsim.py::test_T6_merge_order_and_grouping[None] PASSED    [ 48%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:51.4006643Z tests/test_fleetsim.py::test_T7_case1_resend_and_conflict PASSED         [ 51%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:51.4025181Z tests/test_fleetsim.py::test_T7_case2_count_and_p99 PASSED               [ 55%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:51.4044292Z tests/test_fleetsim.py::test_T7_sensitivity_check_detects_the_defect PASSED [ 59%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:52.1634843Z tests/test_fleetsim.py::test_T8_dropped_host_is_labeled PASSED           [ 62%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:52.8035577Z tests/test_fleetsim.py::test_T8_late_host_listed_not_merged PASSED       [ 66%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:53.4397876Z tests/test_fleetsim.py::test_T8_no_summaries_and_bad_quantile PASSED     [ 70%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:54.0934116Z tests/test_fleetsim.py::test_contract_rejections_leave_state_unchanged PASSED [ 74%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:54.0952618Z tests/test_fleetsim.py::test_contract_budget_exceeded PASSED             [ 77%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:55.1562293Z tests/test_fleetsim.py::test_T9_bound_on_100_random_streams PASSED       [ 81%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:56.2828665Z tests/test_fleetsim.py::test_T15_kill_hook_then_resume_is_identical PASSED [ 85%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:57.2508590Z tests/test_fleetsim.py::test_T15_real_sigkill_then_resume_is_identical PASSED [ 88%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:57.9099032Z tests/test_fleetsim.py::test_T15_negative_version_changed_writes_nothing PASSED [ 92%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:58.4824690Z tests/test_fleetsim.py::test_T15_negative_damaged_part_is_recomputed PASSED [ 96%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:59.1638009Z tests/test_fleetsim.py::test_T15_negative_second_runner_is_refused PASSED [100%]
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:59.1638575Z 
+tests	Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)	2026-12-07T02:11:59.1638794Z ============================= 27 passed in 11.41s ==============================
+tests	Ordinary example through the command line (T3 path)	﻿2026-12-07T02:11:59.1950171Z ##[group]Run python run_grid.py config/ordinary_example.json --out out
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:11:59.1951169Z [36;1mpython run_grid.py config/ordinary_example.json --out out[0m
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:11:59.1951552Z [36;1mcat out/*/run_log.txt[0m
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:11:59.1984388Z shell: /usr/bin/bash -e {0}
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:11:59.1984634Z env:
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:11:59.1984897Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:11:59.1985344Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:11:59.1985800Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:11:59.1986180Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:11:59.1986560Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:11:59.1986932Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:11:59.1987244Z ##[endgroup]
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:11:59.3271590Z STARTED grid 093d77d94f (ordinary_example.json, 1 settings) code 733fc81c6ee3 python 3.12.16 numpy 2.5.5 ddsketch 3.0.1 on Linux x86_64
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:12:00.0011416Z   d7bf81687f ddsketch: ACCEPTED 2
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:12:00.0012037Z   d7bf81687f sample: ACCEPTED 2
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:12:00.0025776Z setting 0 d7bf81687f committed (0.7 s)
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:12:00.0034640Z FINISHED 12 rows from 1 parts
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:12:00.0035514Z results: out/093d77d94f/results.csv
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:12:00.0226310Z 2026-12-07T02:11:59 STARTED grid 093d77d94f (ordinary_example.json, 1 settings) code 733fc81c6ee3 python 3.12.16 numpy 2.5.5 ddsketch 3.0.1 on Linux x86_64
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:12:00.0227130Z 2026-12-07T02:11:59   d7bf81687f ddsketch: ACCEPTED 2
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:12:00.0227489Z 2026-12-07T02:11:59   d7bf81687f sample: ACCEPTED 2
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:12:00.0227842Z 2026-12-07T02:12:00 setting 0 d7bf81687f committed (0.7 s)
+tests	Ordinary example through the command line (T3 path)	2026-12-07T02:12:00.0228211Z 2026-12-07T02:12:00 FINISHED 12 rows from 1 parts
+tests	Answer speed benchmark, small CI workload (Q4)	﻿2026-12-07T02:12:00.0262114Z ##[group]Run python bench/q4_answer_speed.py --ci
+tests	Answer speed benchmark, small CI workload (Q4)	2026-12-07T02:12:00.0262532Z [36;1mpython bench/q4_answer_speed.py --ci[0m
+tests	Answer speed benchmark, small CI workload (Q4)	2026-12-07T02:12:00.0295779Z shell: /usr/bin/bash -e {0}
+tests	Answer speed benchmark, small CI workload (Q4)	2026-12-07T02:12:00.0296038Z env:
+tests	Answer speed benchmark, small CI workload (Q4)	2026-12-07T02:12:00.0296300Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Answer speed benchmark, small CI workload (Q4)	2026-12-07T02:12:00.0296733Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+tests	Answer speed benchmark, small CI workload (Q4)	2026-12-07T02:12:00.0297154Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Answer speed benchmark, small CI workload (Q4)	2026-12-07T02:12:00.0297533Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Answer speed benchmark, small CI workload (Q4)	2026-12-07T02:12:00.0297903Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+tests	Answer speed benchmark, small CI workload (Q4)	2026-12-07T02:12:00.0298289Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+tests	Answer speed benchmark, small CI workload (Q4)	2026-12-07T02:12:00.0298607Z ##[endgroup]
+tests	Answer speed benchmark, small CI workload (Q4)	2026-12-07T02:12:03.5777839Z python 3.12.16 numpy 2.5.5 ddsketch 3.0.1 on Linux x86_64
+tests	Answer speed benchmark, small CI workload (Q4)	2026-12-07T02:12:03.5778751Z workload: lognormal seed 1, 256 hosts, skew 1, 32768 bytes per host (alpha 0.01, cap 2048), q 0.99; 1 warm up run discarded, 3 timed runs
+tests	Answer speed benchmark, small CI workload (Q4)	2026-12-07T02:12:03.5780148Z   1,000,000 latencies: coordinator median 0.116 s, max 0.116 s | exact sort median 0.013 s, max 0.014 s | host builds 0.7 s (not timed) | largest host 449 bins | p99 206.46 ms vs exact 205.11 ms (0.66 %)
+tests	Answer speed benchmark, small CI workload (Q4)	2026-12-07T02:12:03.5782440Z   2,000,000 latencies: coordinator median 0.123 s, max 0.123 s | exact sort median 0.025 s, max 0.027 s | host builds 1.4 s (not timed) | largest host 482 bins | p99 206.46 ms vs exact 204.79 ms (0.82 %)
+tests	Answer speed benchmark, small CI workload (Q4)	2026-12-07T02:12:03.5783473Z Q4 target (every run under 1 s): 6 of 6 runs under 1 s; failed runs: 0
+tests	Post Run actions/setup-python@v5	﻿2026-12-07T02:12:03.6042807Z Post job cleanup.
+tests	Post Run actions/setup-python@v5	2026-12-07T02:12:03.7250695Z (node:2675) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+tests	Post Run actions/setup-python@v5	2026-12-07T02:12:03.7251557Z (Use `node --trace-deprecation ...` to show where the warning was created)
+tests	Post Run actions/checkout@v4	﻿2026-12-07T02:12:03.7423783Z Post job cleanup.
+tests	Post Run actions/checkout@v4	2026-12-07T02:12:03.8405116Z [command]/usr/bin/git version
+tests	Post Run actions/checkout@v4	2026-12-07T02:12:03.8452721Z git version 2.56.1
+tests	Post Run actions/checkout@v4	2026-12-07T02:12:03.8495737Z Temporarily overriding HOME='/home/runner/work/_temp/20a1cefc-7aaf-447a-b528-9d131e9a5ee8' before making global git config changes
+tests	Post Run actions/checkout@v4	2026-12-07T02:12:03.8497153Z Adding repository directory to the temporary git global config as a safe directory
+tests	Post Run actions/checkout@v4	2026-12-07T02:12:03.8502605Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/csc59866-fall2026-senior-project-group/csc59866-fall2026-senior-project-group
+tests	Post Run actions/checkout@v4	2026-12-07T02:12:03.8545050Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+tests	Post Run actions/checkout@v4	2026-12-07T02:12:03.8584566Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+tests	Post Run actions/checkout@v4	2026-12-07T02:12:03.8937226Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+tests	Post Run actions/checkout@v4	2026-12-07T02:12:03.8981580Z http.https://github.com/.extraheader
+tests	Post Run actions/checkout@v4	2026-12-07T02:12:03.8989210Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+tests	Post Run actions/checkout@v4	2026-12-07T02:12:03.9040122Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+tests	Post Run actions/checkout@v4	2026-12-07T02:12:03.9363181Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+tests	Post Run actions/checkout@v4	2026-12-07T02:12:03.9404620Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+tests	Complete job	﻿2026-12-07T02:12:03.9835229Z Cleaning up orphan processes
+tests	Complete job	2026-12-07T02:12:04.0215972Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-python@v5. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
