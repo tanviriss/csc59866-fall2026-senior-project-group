@@ -1,13 +1,13 @@
 # **Trustworthy Drift Status for Terraform Projects**
 
 **Author:** Benny Wen
- **Course:** CSC 59866  
- **Selected project and option:** NSF project 06, "SHF: Small: Towards a Unified Approach for DevOps Configuration Drift Detection" (NSF award 2537321\)  
- **Current assignment:** 5  
- **Commit deadline:** December 7, 2026, at 6:30 p.m. New York time
- **Monday presentation:** December 7, 2026, at 6:30 p.m. New York time
- **Last updated:** December 7, 2026  
- **Document status:** Partly implemented. Tested with a fake Terraform only
+**Course:** CSC 59866  
+**Selected project and option:** NSF project 06, "SHF: Small: Towards a Unified Approach for DevOps Configuration Drift Detection" (NSF award 2537321\)  
+**Current assignment:** 5  
+**Commit deadline:** December 7, 2026, at 6:30 p.m. New York time
+**Monday presentation:** December 7, 2026, at 6:30 p.m. New York time
+**Last updated:** December 7, 2026  
+**Document status:** Partly implemented. Tested with a fake Terraform only
 
 # Progress note
 
