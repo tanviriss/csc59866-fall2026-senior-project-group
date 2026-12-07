@@ -1,0 +1,7 @@
+# Raw Alibaba trace: no license, never committed (DESIGN.md Section 8, M3)
+data/
+# Simulator output folders; selected results are copied to evidence/
+out/
+__pycache__/
+*.pyc
+.pytest_cache/

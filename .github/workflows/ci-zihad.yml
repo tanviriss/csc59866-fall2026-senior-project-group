@@ -1,0 +1,25 @@
+name: CI zihad-patwary
+
+on:
+  push:
+    branches: [zihad-patwary]
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Tests T1 to T4, T6 to T9 and T15 (DESIGN.md Section 10)
+        run: python -m pytest -v
+      - name: Ordinary example through the command line (T3 path)
+        run: |
+          python run_grid.py config/ordinary_example.json --out out
+          cat out/*/run_log.txt
+      - name: Answer speed benchmark, small CI workload (Q4)
+        run: python bench/q4_answer_speed.py --ci

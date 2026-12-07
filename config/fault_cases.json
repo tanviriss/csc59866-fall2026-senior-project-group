@@ -1,0 +1,13 @@
+{
+  "name": "fault cases (T7, T8): lost reply and conflicting report, dropped host, late host",
+  "settings": [
+    {"dataset": "ordinary_example", "dist": "fixture", "N": 1001000, "H": 2, "skew": "fixture",
+     "budget_bytes": 8192, "seed": 0, "fault_plan": ["lose_reply(1)", "alter(1,requests,2000)"]},
+    {"dataset": "c2_example", "dist": "fixture", "N": 1000, "H": 2, "skew": "fixture",
+     "budget_bytes": 8192, "seed": 0, "fault_plan": ["lose_reply(1)"]},
+    {"dataset": "synthetic", "dist": "lognormal", "N": 1000000, "H": 16, "skew": 0,
+     "budget_bytes": 8192, "seed": 1, "fault_plan": ["drop(3)"]},
+    {"dataset": "ordinary_example", "dist": "fixture", "N": 1001000, "H": 2, "skew": "fixture",
+     "budget_bytes": 8192, "seed": 0, "fault_plan": ["deliver_late(1)"]}
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "ordinary example (T3): Sections 1 and 2, two hosts, 8 KiB",
+  "settings": [
+    {"dataset": "ordinary_example", "dist": "fixture", "N": 1001000, "H": 2,
+     "skew": "fixture", "budget_bytes": 8192, "seed": 0}
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Q5 threshold cases (T14 workload, T15 demonstration): 25 settings",
+  "base": {"dataset": "synthetic", "dist": "lognormal", "N": 10000000, "H": 64, "skew": 1,
+           "budget_bytes": 8192},
+  "vary": [["target_p99_ms", [240, 295, 300, 305, 360]], ["seed", [1, 2, 3, 4, 5]]]
+}
