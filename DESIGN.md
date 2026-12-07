@@ -98,7 +98,7 @@ The system is a simulator. Its user is me, or anyone repeating the study, acting
 - **Summary:** what a host reports instead of its raw latencies. The four kinds are its local p99 (for averaging), a uniform random sample with the host's request count, a DDSketch, and the full list of latencies (for the exact reference only).
 - **Memory budget:** the bytes one host may use for its summary, counted as 8 bytes per stored latency value and 16 bytes per DDSketch bin, which holds a bin index and a count. DDSketch bins are counted over the occupied range, from the lowest to the highest bin that holds a count, not over the array the package allocates, which grows in chunks of 128 (feasibility experiment F1, Section 9). Python object overhead is not counted, and results will say so.
 - **Traffic skew:** how requests are split across H hosts. Under a skew of s, host i (for i from 1 to H) receives a share of requests proportional to 1 / i^s. A skew of 0 is an even split, and a skew of 2 gives the busiest of 64 hosts about 61 percent of requests.
-- **Requirement IDs:** F means a functional requirement, C a correctness rule and Q a quality target, following the course guide. A numbers are assumptions and T numbers are planned tests. U numbers are data rules (Section 6.4), and S and M numbers are adverse scenarios and misuse cases (Section 8).
+- **Requirement IDs:** F means a functional requirement, C a correctness rule and Q a quality target, following the course guide. A numbers are assumptions and T numbers are tests (Section 10). U numbers are data rules (Section 6.4), and S and M numbers are adverse scenarios and misuse cases (Section 8).
 - **Resend:** a host sending the same report again because it never heard back. A resend carries the same digest, a short fingerprint of the report's contents (Section 6.1).
 - **Page decision:** whether the fleet p99 is above 300 ms, the proposed alert threshold from Section 1. A decision flip is a case where an estimate and the exact p99 fall on different sides of 300 ms.
 - **α (alpha):** the relative accuracy setting of a summary that promises a relative error bound. α = 0.01 promises that an answer is within 1 percent of the exact value.
@@ -259,7 +259,7 @@ A second, smaller choice is how to simulate hosts. Hosts can be objects inside o
 
 1. **It is the only option expected to meet Q1 and Q5.** At 8 KiB the sketch has 512 bins, more than the 461 that α = 0.01 needs, so its error bound is in force. Experiment F1 measured at most 0.99 percent p99 error at 8 KiB across 10 runs (Section 9).
 2. **It meets C1 and C2 by construction.** Merging adds bin counts, so order and grouping do not matter and counts are never lost. F1 found identical bins for five merge orders at every budget.
-3. **The baselines stay because their failure is part of the result.** The decision guide planned for Semester II has to show where averaging and sampling break, not only that DDSketch works. Averaging already fails C2 and the ordinary example.
+3. **The baselines stay because their failure is part of the result.** The decision guide planned for Semester II has to show where averaging and sampling break, not only that DDSketch works. Averaging already fails C2 and the ordinary example, though Section 10.11 found it accurate when every host shares one latency distribution.
 4. **The fixed bucket histogram is left out of the six week build.** A DDSketch is itself a histogram with fixed bucket edges, spaced by α instead of chosen by hand. Adding a Prometheus style histogram would mostly test my choice of edges, which does not answer the central question. It returns as a Semester II candidate if time allows.
 
 **What this costs:** at 512 bytes and 2 KiB the error bound is 14.3 and 3.6 percent instead of 1 percent, so those budgets show the memory curve but cannot meet Q1. Every host in a run must use the same α, which becomes a checked rule in the Section 5 contract.
@@ -1025,7 +1025,7 @@ Expected results were fixed in Assignment 4, before any simulator code existed. 
 |---|---|
 | Requirement | F3 (one answer with coverage), Q5 (page decision), and the whole Section 7.4 sequence |
 | Setup | Fixture setting `d7bf81687f`: Host A 985,000 × 20 ms and 15,000 × 50 ms, Host B 980 × 100 ms and 20 × 900 ms. Budget 8 KiB, α 0.01, cap 512, empty fault plan, fresh output folder |
-| Input | `run_grid(fixture_grid.json)` with this one setting |
+| Input | `run_grid(config/ordinary_example.json)` with this one setting |
 | Expected result | DDSketch: both envelopes `ACCEPTED`. q = 0.99 estimate between 49.5 and 50.5 ms, `hosts_covered` 2 of 2, `requests_covered` 1,001,000, `complete` true, `within_bound` true, `page_estimate` false, matching `page_exact` false. Averaging row: 475 ms, `page_estimate` true, `flip` true, `c2_capable` false. One committed part file with 12 rows and no `.tmp` file. Run log ends with FINISHED |
 | Pass if | Every expected value above holds. Any missing row, any extra row or any wrong coverage fails |
 | Why it matters | It is the scenario from Section 1 and the request trace in Section 4.4, so it ties the problem to the code |
@@ -1136,7 +1136,7 @@ All 27 tests passed in 8.1 seconds at revision `303fe4ec6548` ([evidence/a5_test
 |---|---|
 | Question | How long does the coordinator take to check, merge and answer 256 host summaries, compared with pooling every latency and sorting it, and does its time stay flat when traffic doubles (Q4)? |
 | Workload | Lognormal latencies, seed 1, 256 hosts, skew 1, 32 KiB per host (α 0.01, cap 2,048), q = 0.99, at 10,000,000 and 20,000,000 latencies. Host sketches are built once before timing |
-| Method | `time.perf_counter`. Measured: coordinator creation, all 256 `submit` calls with their digest checks and merges, `close()` and `answer(0.99)`. Baseline: `numpy` concatenation of the 256 partitions, sort, nearest rank p99. One warm up run discarded, then 10 timed runs per size. Script [bench/q4_answer_speed.py](bench/q4_answer_speed.py) |
+| Method | `time.perf_counter`. Measured: coordinator creation, all 256 `submit` calls with their digest checks and merges, `close()` and `answer(0.99)`. Baseline: `numpy` concatenation of the 256 partitions, sort, nearest rank p99. One warm up run discarded, then 10 timed runs per size. Script [bench/q4_answer_speed.py](bench/q4_answer_speed.py). Both windows are slightly wider than 10.5 planned: the coordinator time also counts creating the coordinator, and the baseline also counts concatenating the partitions, so neither side is flattered |
 | Environment | Linux sandbox, 2 virtual CPUs, Intel Xeon at 2.1 GHz, 7 GiB memory, Python 3.13.18, numpy 2.5.5, ddsketch 3.0.1, revision `303fe4ec6548`, nothing else running |
 | Unit | Seconds per complete answer |
 
