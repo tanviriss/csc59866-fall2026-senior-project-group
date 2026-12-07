@@ -270,7 +270,7 @@ sequenceDiagram
     participant D as PostgreSQL
     participant O as Operator CLI
     Q->>W: Deliver IMG-017/M1
-    W->>D: Register attempt; check result
+    W->>D: Register attempt and check result
     W->>W: Read image and infer
     W->>D: Insert result and complete job atomically
     D-->>W: Commit succeeds
