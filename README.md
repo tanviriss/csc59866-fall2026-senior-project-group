@@ -12,12 +12,12 @@ The simulator answers a fleet p99 from simulated hosts in three ways (merged DDS
 
 ### Setup
 
-Requires Python 3.10 or newer. Tested with Python 3.12 (GitHub Actions), 3.13 (Linux) and 3.12.1 on a MacBook Air. Commands are run from the repository's top folder. To reproduce a saved result exactly, check out the revision in its `code_version` column first (Assignment 6 evidence: `aa7512697d7c`).
+Requires Python 3.10 or newer. Tested with Python 3.12 (GitHub Actions) and 3.13 (Linux), and at the Assignment 5 revision with 3.12.1 on a MacBook Air. Commands are run from the repository's top folder. To reproduce a saved result exactly, check out the revision in its `code_version` column first (Assignment 6 evidence: `aa7512697d7c`).
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt        # ddsketch 3.0.1 (pinned), numpy, pytest
+pip install -r requirements.txt        # pinned: ddsketch 3.0.1, numpy 2.5.5, pytest 9.2.0
 ```
 
 ### Run the ordinary example (one request, end to end)
@@ -26,7 +26,7 @@ pip install -r requirements.txt        # ddsketch 3.0.1 (pinned), numpy, pytest
 python3 run_grid.py config/ordinary_example.json
 ```
 
-This is the two host example from DESIGN.md Sections 1 and 2. It prints one line per step and ends with the path of `results.csv`. Expected: the DDSketch row for q 0.99 reads 49.902961 ms against an exact 50 ms, 2 of 2 hosts and 1,001,000 requests, while the `local_p99_avg` row reads 475 ms and pages. A saved copy is in [evidence/a5_ordinary_example/](evidence/a5_ordinary_example/).
+This is the two host example from DESIGN.md Sections 1 and 2. It prints one line per step and ends with the path of `results.csv`. Expected: the DDSketch row for q 0.99 reads 49.902961 ms against an exact 50 ms, 2 of 2 hosts and 1,001,000 requests, while the `local_p99_avg` row reads 475 ms and pages. Saved copies are in [evidence/a6_ordinary_example/](evidence/a6_ordinary_example/) and [evidence/a5_ordinary_example/](evidence/a5_ordinary_example/).
 
 ### Other grids
 
@@ -111,7 +111,7 @@ The topics I worked on before choosing the final topic, kept for the record.
 ## At a glance
 
 - **Problem:** A correct fleet level percentile cannot be built from per host percentiles, and shipping every raw measurement costs too much.
-- **Approaches compared:** exact aggregation, uniform sampling, and mergeable sketches (KLL, DDSketch and t digest).
-- **Experiments:** show the failure, single node accuracy, a merge study across nodes, and a query layer test.
+- **Approaches compared:** exact aggregation as the reference, averaging local p99 values, uniform sampling and merged DDSketch. KLL and, if time allows, t digest are planned for Semester II.
+- **Experiments run:** the averaging failure (slow small host case), accuracy and memory over 640 settings, merge correctness tests and an answer speed benchmark. A query layer test is planned for Semester II.
 - **Excluded:** learned compression, the configuration management engine, and any claim of true hyperscale. Scale is simulated.
-- **Deliverables:** a simulator, a minimal mergeable sketch of my own, error versus memory results, and a decision guide.
+- **Deliverables:** Semester I: the simulator, its tests and the error versus memory results. Semester II: a minimal mergeable sketch of my own and a decision guide.
