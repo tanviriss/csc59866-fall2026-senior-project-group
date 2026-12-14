@@ -1,0 +1,39 @@
+T5 fifo: total completion 49.00 h -> 49.00 h with gap filling
+T5 fair: total completion 55.00 h -> 55.00 h with gap filling
+T5 fair, hours while a Ben job waited, by (Ben jobs running, Ana jobs running, Ana jobs queued):
+  (1, 2, 0): 40.5 h, free GPUs 2
+  (2, 0, 0): 0.5 h, free GPUs 0
+  (2, 0, 1): 0.5 h, free GPUs 0
+  (2, 0, 2): 0.5 h, free GPUs 0
+  (2, 0, 3): 0.5 h, free GPUs 0
+  (2, 0, 4): 0.5 h, free GPUs 0
+  (2, 0, 5): 0.5 h, free GPUs 0
+  (2, 0, 6): 0.5 h, free GPUs 0
+  (2, 0, 7): 0.5 h, free GPUs 0
+  (2, 0, 8): 0.5 h, free GPUs 0
+  (2, 0, 9): 0.5 h, free GPUs 0
+  (2, 0, 10): 0.5 h, free GPUs 0
+  (2, 0, 11): 0.5 h, free GPUs 0
+  (0, 8, 4): 0.5 h, free GPUs 0
+  (0, 8, 5): 0.5 h, free GPUs 0
+  (0, 6, 0): 0.5 h, free GPUs 2
+  (0, 7, 0): 0.5 h, free GPUs 1
+  (1, 1, 0): 0.5 h, free GPUs 3
+  balanced_s1.csv: completion 35.47 -> 34.86 h, worst light slowdown 21.88 -> 7.16
+  balanced_s2.csv: completion 40.35 -> 40.15 h, worst light slowdown 7.95 -> 7.20
+  balanced_s3.csv: completion 37.02 -> 35.70 h, worst light slowdown 32.10 -> 29.46
+  balanced_s4.csv: completion 28.31 -> 27.31 h, worst light slowdown 7.98 -> 3.52
+  balanced_s5.csv: completion 27.99 -> 26.49 h, worst light slowdown 2.39 -> 2.39
+  balanced_s7.csv: completion 29.71 -> 29.71 h, worst light slowdown 11.08 -> 9.08
+  balanced_s9.csv: completion 33.72 -> 32.22 h, worst light slowdown 15.56 -> 16.58
+  heavy_s1.csv: completion 51.50 -> 49.50 h, worst light slowdown 7.82 -> 7.82
+  heavy_s10.csv: completion 34.06 -> 32.58 h, worst light slowdown 3.98 -> 4.00
+  heavy_s2.csv: completion 37.52 -> 36.52 h, worst light slowdown 6.32 -> 6.32
+  heavy_s3.csv: completion 43.61 -> 41.00 h, worst light slowdown 2.94 -> 4.48
+  heavy_s4.csv: completion 33.03 -> 32.36 h, worst light slowdown 10.22 -> 8.22
+  heavy_s5.csv: completion 29.52 -> 29.50 h, worst light slowdown 3.79 -> 3.52
+  heavy_s6.csv: completion 38.00 -> 37.26 h, worst light slowdown 5.18 -> 3.70
+  heavy_s7.csv: completion 36.42 -> 35.50 h, worst light slowdown 1.65 -> 4.16
+  heavy_s8.csv: completion 36.00 -> 35.00 h, worst light slowdown 1.71 -> 13.74
+  heavy_s9.csv: completion 40.60 -> 36.60 h, worst light slowdown 5.48 -> 5.48
+workloads where gap filling changed fair-share's result: 17 of 21; shorter total completion in 16; worse worst light-user slowdown in 5
