@@ -7,7 +7,7 @@ Steps, on the 25 setting threshold grid (10,000,000 latencies per setting):
   then compare A, B and C byte for byte, check 300 rows with no repeated key,
   rerun a finished folder, and damage one committed part to show it is recomputed.
 
-Run:  python3 experiments/demo_t15.py WORKDIR > evidence/a5_crash_resume.txt
+Run:  python3 experiments/demo_t15.py WORKDIR > evidence/a6_crash_resume.txt
 """
 
 import csv
@@ -81,7 +81,9 @@ def main(work):
                          cwd=REPO, stdout=subprocess.PIPE, text=True)
     for line in p.stdout:
         if line.startswith("setting 11 ") and "committed" in line:
-            delay = random.Random(15).uniform(1.0, 6.0)
+            # Assignment 6: a setting now takes about 1.3 s instead of 6.1 s, so the kill
+            # comes 0.2 to 1.0 s after setting 11 commits, while setting 12 is computed
+            delay = random.Random(15).uniform(0.2, 1.0)
             time.sleep(delay)
             os.kill(p.pid, signal.SIGKILL)
             say(f"  sent SIGKILL {delay:.1f} s after setting 11 committed")
