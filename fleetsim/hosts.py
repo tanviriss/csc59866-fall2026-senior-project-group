@@ -104,11 +104,64 @@ def summary_bytes(method, summary):
 
 # ---------- builders ----------
 
-def build_ddsketch(values, alpha, bin_cap):
+def build_ddsketch_one_by_one(values, alpha, bin_cap):
+    """The Assignment 5 builder: the package's add(), one value at a time.
+
+    Kept as the reference that build_ddsketch must match bin for bin (T16).
+    """
     sk = new_sketch(alpha, bin_cap)
     add = sk.add
     for v in values.tolist():
         add(v)
+    return sk
+
+
+def _bin_keys(mapping, values):
+    """mapping.key(v) for every value, computed with numpy.
+
+    numpy's log may differ from math.log in the last bit, which matters only
+    when a value sits on a bin edge. Values within 1e-9 of an edge are
+    recomputed with the package's own mapping.key, so every key is the one
+    add() would have used.
+    """
+    scaled = np.log2(values) * mapping._multiplier
+    keys = np.ceil(scaled).astype(np.int64) + int(mapping._offset)
+    near = np.abs(scaled - np.rint(scaled)) < 1e-9
+    for i in np.flatnonzero(near):
+        keys[i] = mapping.key(float(values[i]))
+    return keys
+
+
+def build_ddsketch(values, alpha, bin_cap):
+    """Assignment 6 builder: the same bins as add() one value at a time, faster.
+
+    Computes every value's bin key with numpy, counts values per key, and adds
+    each distinct key once with its count through the package's own store.
+    The capped store keeps the window ending at the largest key and folds
+    everything below it into the lowest bin, whatever the order of adds, so
+    the bins, count and zero count equal the one by one builder's. T16 checks
+    this bin for bin. Only the running sum, which nothing here reads, can
+    differ in its last bits.
+    """
+    values = np.asarray(values, dtype=float)
+    sk = new_sketch(alpha, bin_cap)
+    if len(values) == 0:
+        return sk
+    m = sk._mapping
+    positive = values > m.min_possible
+    if not np.all(positive) and np.any(values < -m.min_possible):
+        raise ValueError("negative latency")           # the data source never produces one
+    pos = values[positive]
+    if len(pos):
+        keys, counts = np.unique(_bin_keys(m, pos), return_counts=True)
+        store = sk._store
+        for k, c in zip(keys.tolist(), counts.tolist()):
+            store.add(k, float(c))
+    sk._zero_count += float(len(values) - len(pos))
+    sk._count += float(len(values))
+    sk._sum += float(values.sum())
+    sk._min = min(sk._min, float(values.min()))
+    sk._max = max(sk._max, float(values.max()))
     return sk
 
 

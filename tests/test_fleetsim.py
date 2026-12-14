@@ -397,3 +397,51 @@ def test_T15_negative_second_runner_is_refused(tmp_path):
         sleeper.wait()
     run_grid(grid, str(tmp_path), echo=False)     # a dead process's file is replaced
     assert not os.path.exists(os.path.join(out, "runner.pid"))
+
+
+# ---------- T16, F2 and C1: the Assignment 6 builder gives the same bins ----------
+
+@pytest.mark.parametrize("budget", [512, 2048, 8192, 32768, None])
+@pytest.mark.parametrize("dist", ["lognormal", "pareto"])
+def test_T16_fast_builder_matches_one_by_one(budget, dist):
+    alpha = hosts.alpha_for(budget) if budget else 0.01
+    cap = hosts.bin_cap_for(budget) if budget else 10**9
+    values = data.synthetic(dist, 120_000, 16)
+    parts, _ = partition.split(values * 1.4732, 8, 1.0, 16)
+    parts.append(np.array([1.0, 2.0, 4.0, 8.0, 1000.0, 1e-12]))   # bin edges and a zero
+    parts += data.fixture_hosts("ordinary_example")
+    for p in parts:
+        old = hosts.build_ddsketch_one_by_one(p, alpha, cap)
+        new = hosts.build_ddsketch(p, alpha, cap)
+        assert hosts.bin_snapshot(new) == hosts.bin_snapshot(old)
+        assert new.count == old.count and hosts.is_collapsed(new) == hosts.is_collapsed(old)
+        assert (new._min, new._max) == (old._min, old._max)
+        assert (hosts.sketch_digest(new, alpha, cap, len(p))
+                == hosts.sketch_digest(old, alpha, cap, len(p)))
+        for q in QUANTILES:
+            assert new.get_quantile_value(q) == old.get_quantile_value(q)
+
+
+# ---------- T17, F1 and Section 1: the slow small host case ----------
+
+def test_T17_slow_small_partition():
+    values = data.synthetic("lognormal", 1_000_000, 1)
+    parts, ledger = partition.split(values, 16, "slow_small", 1)
+    counts = np.array([len(p) for p in parts])
+    assert counts.sum() == 1_000_000 and list(counts) == [ledger[h] for h in range(16)]
+    assert counts[-1] == 1_000                                 # 0.1 percent on host 15
+    assert counts[:-1].max() - counts[:-1].min() <= 1           # the rest split evenly
+    # host 15 holds its own latencies made 10 times slower; nothing else changed
+    perm = np.random.default_rng(1 + 1000).permutation(1_000_000)
+    assert np.array_equal(parts[-1], values[perm][-1_000:] * 10.0)
+    assert np.array_equal(np.sort(np.concatenate(parts[:-1])), np.sort(values[perm][:-1_000]))
+
+
+def test_T17_slow_small_host_breaks_averaging_not_ddsketch():
+    s = complete_setting({"dataset": "synthetic", "dist": "lognormal", "N": 400_000, "H": 4,
+                          "skew": "slow_small", "budget_bytes": 8192, "seed": 2})
+    rows, _, _, _ = run_setting(s)
+    avg, dd = pick(rows, "local_p99_avg"), pick(rows, "ddsketch")
+    assert float(avg["rel_error_pct"]) > 100          # the Section 1 failure, at fleet scale
+    assert dd["bound_applies"] == "true" and dd["within_bound"] == "true"
+    assert float(dd["rel_error_pct"]) <= 1.0

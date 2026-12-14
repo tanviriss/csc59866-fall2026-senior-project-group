@@ -102,6 +102,15 @@ def load_setting_data(s):
         sorted_all = np.sort(np.concatenate(parts))
         return parts, ledger, sorted_all
     values = data.synthetic(s["dist"], s["N"], s["seed"])
+    if s["skew"] == partition.SLOW_SMALL:
+        # The slow host changes the data, so the threshold scaling comes after the split
+        parts, ledger = partition.split(values, s["H"], s["skew"], s["seed"])
+        pooled = np.concatenate(parts)
+        if s.get("target_p99_ms"):
+            factor = s["target_p99_ms"] / nearest_rank(np.sort(pooled), 0.99)
+            parts = [p * factor for p in parts]
+            pooled = pooled * factor
+        return parts, ledger, np.sort(pooled)
     if s.get("target_p99_ms"):
         values = values * (s["target_p99_ms"] / nearest_rank(np.sort(values), 0.99))
     parts, ledger = partition.split(values, s["H"], s["skew"], s["seed"])
