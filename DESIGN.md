@@ -4,8 +4,8 @@
 **Course:** CSC 59866  
 **Selected project and option:** NSF project 06, "SHF: Small: Towards a Unified Approach for DevOps Configuration Drift Detection" (NSF award 2537321\)  
 **Current assignment:** 6 (final design and continuation plan)  
-**Commit deadline:** December 14, 2026, at 6:30 p.m. New York time
-**Monday presentation:** December 14, 2026, at 6:30 p.m. New York time (no presentation, presentation during finals week)
+**Commit deadline:** December 14, 2026, at 6:30 p.m. New York time  
+**Monday presentation:** December 14, 2026, at 6:30 p.m. New York time (no presentation, presentation during finals week)  
 **Last updated:** December 14, 2026  
 **Document status:** Implemented and observed on my Mac with a fake Terraform and one small real Terraform project. CI passed 16 tests at commit 60e3f07 (fake Terraform only, Section 10.6).
 
