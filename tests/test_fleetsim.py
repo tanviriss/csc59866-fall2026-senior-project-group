@@ -445,3 +445,55 @@ def test_T17_slow_small_host_breaks_averaging_not_ddsketch():
     assert float(avg["rel_error_pct"]) > 100          # the Section 1 failure, at fleet scale
     assert dd["bound_applies"] == "true" and dd["within_bound"] == "true"
     assert float(dd["rel_error_pct"]) <= 1.0
+
+
+# ---------- T18, C3 and Section 5.2: what the caller does with each outcome ----------
+
+from fleetsim import caller
+from fleetsim import coordinator as co
+from fleetsim.coordinator import FleetAnswer
+
+
+def test_T18_every_submit_outcome_has_a_caller_action():
+    outcomes = [co.ACCEPTED, co.ALREADY_ACCEPTED, co.LATE_AFTER_CLOSE, co.WRONG_RUN,
+                co.UNKNOWN_HOST, co.DIGEST_MISMATCH, co.DUPLICATE_HOST,
+                co.PARAMETER_MISMATCH, co.COUNT_MISMATCH, co.BUDGET_EXCEEDED]
+    actions = {o: caller.submit_action(o) for o in outcomes}
+    assert actions[co.ACCEPTED] == actions[co.ALREADY_ACCEPTED] == caller.DONE
+    assert actions[co.DUPLICATE_HOST] == caller.INVESTIGATE
+    assert actions[co.LATE_AFTER_CLOSE] == caller.NEXT_WINDOW
+    assert {actions[o] for o in (co.DIGEST_MISMATCH, co.COUNT_MISMATCH,
+                                 co.BUDGET_EXCEEDED)} == {caller.REBUILD_AND_RESEND}
+    assert {actions[o] for o in (co.WRONG_RUN, co.UNKNOWN_HOST,
+                                 co.PARAMETER_MISMATCH)} == {caller.FIX_CONFIGURATION}
+    with pytest.raises(ValueError):
+        caller.submit_action("SOMETHING_ELSE")
+
+
+def test_T18_partial_answer_never_decides_a_fleet_page():
+    eA, eB = ordinary_envelopes()
+    full = new_coord(); full.submit(eA); full.submit(eB); full.close()
+    ans = full.answer(0.99)
+    d50 = caller.decide_page(ans, threshold_ms=50.0)
+    assert d50.decision == caller.NO_PAGE and d50.near_threshold      # 49.90 ms, band holds 50
+    assert caller.decide_page(ans, threshold_ms=300.0).decision == caller.NO_PAGE
+    # Host B withheld: the scorer would still compare Host A's number with the threshold,
+    # but the caller must not decide for the whole fleet
+    part = new_coord(); part.submit(eA); part.close()
+    pans = part.answer(0.99)
+    assert not pans.complete and pans.missing_hosts == [1]
+    for t in (10.0, 50.0, 300.0):
+        assert caller.decide_page(pans, threshold_ms=t).decision == caller.INSUFFICIENT_COVERAGE
+    # no summaries at all
+    none = new_coord(); none.close()
+    assert caller.decide_page(none.answer(0.99)).decision == caller.NO_ANSWER
+
+
+@pytest.mark.parametrize("estimate,expected,near", [
+    (49.4, "NO_PAGE", False), (49.902961, "NO_PAGE", True), (50.0, "NO_PAGE", True),
+    (50.3, "PAGE", True), (50.6, "PAGE", False), (475.0, "PAGE", False)])
+def test_T18_decisions_either_side_of_a_50_ms_threshold(estimate, expected, near):
+    a = FleetAnswer(estimate_ms=estimate, hosts_covered=2, hosts_expected=2,
+                    requests_covered=1_001_000, complete=True, alpha=0.01)
+    d = caller.decide_page(a, threshold_ms=50.0)
+    assert d.decision == expected and d.near_threshold == near

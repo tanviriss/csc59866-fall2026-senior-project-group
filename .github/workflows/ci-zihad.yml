@@ -15,7 +15,7 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies
         run: pip install -r requirements.txt
-      - name: Tests T1 to T4, T6 to T9 and T15 to T17 (DESIGN.md Section 10)
+      - name: Tests T1 to T4, T6 to T9 and T15 to T18 (DESIGN.md Section 10)
         run: python -m pytest -v
       - name: Ordinary example through the command line (T3 path)
         run: |

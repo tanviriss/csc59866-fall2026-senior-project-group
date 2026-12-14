@@ -47,7 +47,7 @@ Output goes to `out/<grid hash>/`: one part file per setting in `parts/`, `resul
 ### Tests and benchmark
 
 ```bash
-python3 -m pytest -v                        # 39 tests from DESIGN.md Section 10, about 10 s
+python3 -m pytest -v                        # 47 tests from DESIGN.md Section 10, about 10 s
 python3 bench/q4_answer_speed.py            # Q4 answer speed, 10M and 20M latencies, under 1 min
 python3 bench/q4_answer_speed.py --ci       # the same benchmark on a small workload
 python3 experiments/demo_t15.py /tmp/t15    # the T15 crash and resume demonstration, about 2 min
@@ -83,7 +83,7 @@ Diagnosis and recovery are described in full in DESIGN.md Sections 11.2 and 11.3
 | [run_grid.py](run_grid.py) | Command line entry point |
 | [fleetsim/](fleetsim/) | The simulator package, one module per part of DESIGN.md Figure 4 |
 | [config/](config/) | Grid files |
-| [tests/test_fleetsim.py](tests/test_fleetsim.py) | Tests T1 to T4, T6 to T9 and T15 to T17 |
+| [tests/test_fleetsim.py](tests/test_fleetsim.py) | Tests T1 to T4, T6 to T9 and T15 to T18 |
 | [bench/q4_answer_speed.py](bench/q4_answer_speed.py) | Answer speed benchmark against the exact sort baseline |
 | [experiments/](experiments/) | Feasibility experiments, desk check, the T15 demonstration, grid summaries, the Figure 9 plot and the KLL side check |
 | [evidence/](evidence/) | Saved output of tests, runs, demonstrations and the CI check |

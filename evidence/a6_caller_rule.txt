@@ -1,0 +1,12 @@
+both hosts: submit ['ACCEPTED', 'ACCEPTED'] -> caller actions ['DONE', 'DONE']
+  answer 49.902961 ms, 2 of 2 hosts, complete True, missing [], error None
+  threshold 50 ms: NO_PAGE, near_threshold True (49.903 ms against 50 ms, 2 of 2 hosts)
+  threshold 300 ms: NO_PAGE, near_threshold False (49.903 ms against 300 ms, 2 of 2 hosts)
+Host B withheld: submit ['ACCEPTED'] -> caller actions ['DONE']
+  answer 49.902961 ms, 1 of 2 hosts, complete False, missing [1], error None
+  threshold 50 ms: INSUFFICIENT_COVERAGE, near_threshold False (1 of 2 hosts, missing [1])
+  threshold 300 ms: INSUFFICIENT_COVERAGE, near_threshold False (1 of 2 hosts, missing [1])
+no hosts: submit [] -> caller actions []
+  answer none, 0 of 2 hosts, complete False, missing [0, 1], error NO_SUMMARIES
+  threshold 50 ms: NO_ANSWER, near_threshold False (NO_SUMMARIES)
+  threshold 300 ms: NO_ANSWER, near_threshold False (NO_SUMMARIES)
