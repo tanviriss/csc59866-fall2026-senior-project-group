@@ -1026,17 +1026,17 @@ Script [experiments/desk_check_a4.py](experiments/desk_check_a4.py) is a short, 
 
 GitHub Actions runs [.github/workflows/ci-zihad.yml](.github/workflows/ci-zihad.yml) on every push to `zihad-patwary`: it installs [requirements.txt](requirements.txt), runs all tests, runs the ordinary example through the command line, and runs the Q4 benchmark on a small workload.
 
-| Field | Recorded value |
-|---|---|
-| Run | [47733916842](https://github.com/tanviriss/csc59866-fall2026-senior-project-group/actions/runs/47733916842), attempt 1, triggered by the push |
-| Revision | `733fc81c6ee39054c37929352351b8c551dce398`. Its simulator code is the same as `303fe4ec6548`, which produced the evidence in Section 10. The commit added only evidence and documents |
-| Environment | GitHub hosted `ubuntu-latest` (image ubuntu-26.04), Python 3.12.16, ddsketch 3.0.1, numpy 2.5.5, pytest 9.2.0 |
-| Time | December 6, 2026, 9:11 to 9:12 p.m. New York time, 31 seconds |
-| Result | **Success.** Every step passed |
-| Output | 27 passed in 11.41 s. The ordinary example logged `FINISHED 12 rows from 1 parts`. The benchmark ran 6 of 6 runs under 1 second, and at these small sizes (1 and 2 million latencies) the exact sort, at 0.013 and 0.025 s, was faster than the coordinator, at 0.116 and 0.123 s. Section 10.10 shows the coordinator ahead only from 10 million latencies |
-| Raw evidence | [evidence/a5_ci_run.txt](evidence/a5_ci_run.txt): the run's metadata and full log from `gh run view --log` |
+| Field | Assignment 6 record | Assignment 5 record |
+|---|---|---|
+| Run | [49221031015](https://github.com/tanviriss/csc59866-fall2026-senior-project-group/actions/runs/49221031015), attempt 1, triggered by the push | [47733916842](https://github.com/tanviriss/csc59866-fall2026-senior-project-group/actions/runs/47733916842) |
+| Revision | `a69e7d1b724d`. Its simulator code is identical to `aa7512697d7c`, which produced the Assignment 6 evidence in Section 10: the later commits changed only documents, evidence and scripts outside `fleetsim/` | `733fc81c6ee3`, code identical to `303fe4ec6548` |
+| Environment | GitHub hosted `ubuntu-latest` (image ubuntu-26.04), Python 3.12.16, ddsketch 3.0.1, numpy 2.5.5, pytest 9.2.0 | The same image and versions |
+| Time | December 14, 2026, 12:39 a.m. New York time, 27 seconds | December 6, 2026, 9:11 p.m., 31 seconds |
+| Result | **Success.** Every step passed | **Success** |
+| Output | 39 passed in 11.04 s. The ordinary example logged `FINISHED 12 rows from 1 parts`. The benchmark ran 6 of 6 runs under 1 second. At these small sizes (1 and 2 million latencies) the exact sort, at 0.013 and 0.025 s, was faster than the coordinator, at 0.112 and 0.120 s; Section 10.10 shows the coordinator ahead from 10 million latencies | 27 passed in 11.41 s, with the same benchmark pattern |
+| Raw evidence | [evidence/a6_ci_run.txt](evidence/a6_ci_run.txt): metadata and the full log from `gh run view --log` | [evidence/a5_ci_run.txt](evidence/a5_ci_run.txt) |
 
-Later commits on the branch run the same workflow. A commit whose run fails is not used for results (Section 11.1).
+Every push runs the same workflow, including the commit that adds this record. A commit whose run fails is not used for results (Section 11.3).
 
 ## 10 Testing and verification
 
