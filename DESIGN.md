@@ -1,6 +1,8 @@
-
+# Highway image inference pipeline — final design
 
 ## Progress note
+
+December 14 final revision: Reconstructed the local synthetic harness because only DESIGN.md was supplied. Executed normal, pre-commit exit, post-commit exit and synthetic invalid-input tests; recorded a new benchmark and local CI check. Real inference, broker/database integration, hosted CI and repository commit remain blocked. The target architecture remains proposed. See Sections 9–12.
 
 December 7 revision: Implemented and executed a local SQLite/process-worker feasibility prototype with synthetic inference. Normal and simulated lost-ack tests passed locally. One/two-worker synthetic benchmarks are recorded below. RabbitMQ, PostgreSQL, real inference and hosted CI remain unverified. See [README](README.md) and [raw local check](evidence/ci-local.txt).
 
@@ -10,7 +12,7 @@ This revision makes the image-pipeline developer the primary user of the first p
 
 ## 1 Problem research and scope
 
-**Primary user and immediate need:** The first prototype serves **the developer operating the existing highway-image classifier**. The developer needs to run inference on a batch, know which images completed or failed, and recover from a stopped worker without missing images or storing duplicate authoritative predictions. Without durable job tracking, a failed process can leave uncertain progress and require manual checking or rerunning. **Impact is a design hypothesis**, not a measured user study; the upcoming baseline and crash test will quantify it.
+**Primary user and immediate need:** The first prototype serves **the developer operating the existing highway-image classifier**. The developer needs to run inference on a batch, know which images completed or failed, and recover from a stopped worker without missing images or storing duplicate authoritative predictions. Without durable job tracking, a failed process can leave uncertain progress and require manual checking or rerunning. **Impact is a design hypothesis**, not a measured user study; the local tests assess feasibility but do not quantify developer impact.
 
 **Secondary, later user:** A driver might eventually view predicted roadway features and separately labeled crowdsourced reports. That map is a potential use of the pipeline's output, not the first prototype's user workflow. Driver demand has not been established; personal opinions about speed limits are not evidence of demand.
 
@@ -105,6 +107,10 @@ These targets are preliminary and may need adjustment after measuring the single
 
 **Implementation reconciliation:** The implemented slice uses a local SQLite job table instead of RabbitMQ/PostgreSQL, two Python processes and a synthetic inference function. The diagrams below describe the target architecture, not the running prototype.
 
+![Local prototype: operator launches workers, workers claim jobs and save results in SQLite, supervisor resets claims after exit.](assets/local-workflow.svg)
+
+Figure 1. Implemented local synthetic workflow; no broker or real inference.
+
 ### Context view
 
 The **pipeline developer / batch operator (primary user)** submits a fixed set of local highway image references and inspects status/results. The system runs the existing ML classifier and persists predictions. **WzSabre** and a possible driver-facing map are deferred, unvalidated integrations, not dependencies of the prototype or the initial Semester II result viewer.
@@ -136,7 +142,7 @@ flowchart TB
   I -->|read| W2
 ```
 
-**Responsibilities and deployment:** The producer validates identifiers and accessible file paths, creates pending records, and publishes jobs. RabbitMQ stores/delivers pending messages; each worker loads the **reused** existing model, reads the image, performs inference, and writes to PostgreSQL. The database stores image ID, model version, processing status, prediction, timestamps, and attempt/error metadata (final schema still under design). The inspection CLI reads saved state. For the initial experiment, the producer, RabbitMQ, PostgreSQL, and two Python worker **processes run on one development computer** (separate processes/containers as needed); this tests worker-process failure, not machine-level availability. Both workers must access the same local image files and weights. The producer, worker adapter, schema, and CLI are **planned**; RabbitMQ, PostgreSQL, and trained model are **reused**. A synthetic delay or forced worker termination may be **simulated** for a reproducible crash test, but any simulation must be labeled and real model inference must be tested separately.
+**Responsibilities and deployment:** The producer validates identifiers and accessible file paths, creates pending records, and publishes jobs. RabbitMQ stores/delivers pending messages; each worker loads the **reused** existing model, reads the image, performs inference, and writes to PostgreSQL. The database stores image ID, model version, processing status, prediction, timestamps, and attempt/error metadata (final schema still under design). The inspection CLI reads saved state. For the initial experiment, the producer, RabbitMQ, PostgreSQL, and two Python worker **processes run on one development computer** (separate processes/containers as needed); this tests worker-process failure, not machine-level availability. Both workers must access the same local image files and weights. The target producer, real model adapter, PostgreSQL schema, and CLI are **planned**; RabbitMQ, PostgreSQL, and trained model are **reused**. A synthetic delay or forced worker termination may be **simulated** for a reproducible crash test, but any simulation must be labeled and real model inference must be tested separately.
 
 **Communication and recovery:** Publish persistent messages to a durable queue; workers use manual acknowledgment and prefetch of one. A worker writes and commits a result before `basic_ack`. If a process dies before acknowledgment, RabbitMQ can redeliver its unacknowledged message to the surviving consumer. On retry, the database unique key prevents another authoritative row. If the DB is unavailable, do not acknowledge; record/observe the failure and stop the consumer and restart after database restoration. RabbitMQ alone does not track application-level completion status.
 
@@ -187,7 +193,7 @@ flowchart TB
 
 ## 6 Data design
 
-**Implementation reconciliation:** The implemented SQLite schema has jobs(id,state,owner), results(id,model,prediction) with a composite primary key, and attempts(id,worker,outcome). Each run uses a fresh database. Full batch metadata, foreign keys and immutable image/model hashes are not implemented. The following is the target schema.
+**Implementation reconciliation:** The implemented SQLite schema has jobs(id,state,owner,error), results(id,model,prediction) with a composite primary key, and attempts(id,worker,outcome). Each run uses a fresh database. Full batch metadata, foreign keys and immutable image/model hashes are not implemented. The following is the target schema.
 
 All records below are proposed PostgreSQL records unless otherwise stated. Sample values are illustrative, not measured predictions.
 
@@ -206,7 +212,7 @@ Images and weights persist as read-only local files; PostgreSQL persists metadat
 
 ## 7 Algorithm and sequences
 
-**Implementation reconciliation:** The implemented worker claims a pending job in a SQLite transaction, checks for a saved result, simulates inference, commits the result and then marks the job completed as a simulated acknowledgment. The supervisor resets claims after confirmed worker exit. Unlike the target algorithm, completion and result commit are separate; retries and validation are not implemented. The sequences below are target behavior.
+**Implementation reconciliation:** The implemented worker claims a pending job in a SQLite transaction, checks for a saved result, simulates inference, commits the result and then marks the job completed as a simulated acknowledgment. The supervisor resets claims after confirmed worker exit. Unlike the target algorithm, completion and result commit are separate; bounded retries and real image validation are not implemented; a synthetic invalid-input flag is handled. The sequences below are target behavior.
 
 ### Critical operation: process_image_job
 
@@ -217,10 +223,10 @@ if invalid envelope: reject to dead-letter queue; stop
 transaction:
     lock job row
     insert attempt with unique attempt_id
-    if result exists:
+    if job is terminal:
+        mark attempt terminal_replay (or reused if completed)
+    else if result exists:
         mark job completed; mark attempt reused
-    else if job is terminal:
-        mark attempt terminal_replay
     else if prior attempt count >= 3:
         mark job failed (RETRY_LIMIT); mark attempt exhausted
     else:
@@ -241,13 +247,13 @@ try:
     acknowledge
 on missing/corrupt image or invalid prediction:
     transaction: lock job; check existing result first
-        if result exists: mark job completed
+        if result exists and job not terminal: mark job completed
         else if job not terminal: mark job failed with error code
         finish attempt
     commit; acknowledge
 on transient inference error:
     transaction: lock job; check existing result and terminal status
-        if result exists: mark completed
+        if result exists and job not terminal: mark completed
         else if job not terminal and attempt count >= 3: mark failed
         else if job not terminal: mark pending
         finish attempt with error
@@ -301,7 +307,7 @@ sequenceDiagram
 
 ## 8 Adverse scenarios and misuse
 
-**Implementation reconciliation:** Only A2 is exercised in the local simulation: W1 exits after result commit, the supervisor resets its claim, and W2 starts and reuses the result. Actual broker redelivery, a continuously available W2, and other adverse cases remain untested.
+**Implementation reconciliation:** A1, A2 and a synthetic invalid-input variant of A3 are exercised in the local simulation: W1 exits after result commit, the supervisor resets its claim, and W2 starts and reuses the result. Actual broker redelivery, a continuously available W2, real image decoding and other adverse cases remain untested.
 
 | Scenario | What remains saved | Caller observation | Recovery / response |
 |---|---|---|---|
@@ -312,11 +318,11 @@ sequenceDiagram
 | M1: Submit same job repeatedly | One job per batch/key and one authoritative result | Existing status/result | Idempotent registration and conflict-safe result write; T2 |
 | M2: Reuse image ID for changed content or supply an arbitrary path | Existing registered metadata unchanged | Submission rejected | Verify checksum and restrict paths to approved dataset root; reject mismatched metadata |
 
-Malformed envelopes that cannot be linked to a registered job go to a configured dead-letter queue; they must not create invented job records. Operator inspects that queue separately. The selected demonstration uses a controlled post-commit/pre-ack pause and kills Worker 1 while Worker 2 is available. No actual crash-test result is claimed.
+Malformed envelopes that cannot be linked to a registered job go to a configured dead-letter queue; they must not create invented job records. Operator inspects that queue separately. The proposed integration demonstration uses a controlled post-commit/pre-ack pause and kills Worker 1 while Worker 2 is available. Local deliberate process exits are observed; the target broker crash test is not yet executed.
 
 ## 9 Smallest implementation path and feasibility experiment
 
-### Working local vertical slice — December 7
+### Working local vertical slice — December 14
 
 Run `python pipeline.py test` from the repository root. The harness registers jobs in SQLite, launches worker processes, stores synthetic predictions, marks jobs completed and prints persisted state. See [README](README.md), [implementation](pipeline.py) and [local CI output](evidence/ci-local.txt).
 
@@ -327,45 +333,38 @@ Run `python pipeline.py test` from the repository root. The harness registers jo
 | Inference and acknowledgment | Simulated: deterministic synthetic output after 20 ms sleep; completion flag substitutes for ack |
 | Crash recovery | Actual deliberate process exit; supervisor resets claim and starts replacement worker |
 | RabbitMQ, PostgreSQL, trained model, real images | Not implemented; services and model assets unavailable in this environment |
-| Hosted CI | Configurations supplied for GitHub and Bitbucket; remote execution blocked by lack of repository access |
-| Validation, retry limits, dead-letter queue, durable restart CLI | Incomplete |
+| Hosted CI | Bitbucket configuration supplied; remote execution blocked by lack of repository access |
+| Real validation, retry limits, dead-letter queue, durable restart CLI | Incomplete; synthetic invalid flag handled |
 
-Local CI-equivalent check: `sh ci.sh` compiled the source and ran both tests, exit 0. [Raw output](evidence/ci-local.txt), [source revision hashes](evidence/revision.txt), [Bitbucket configuration](bitbucket-pipelines.yml). No hosted CI run or Git commit is claimed.
+Local CI-equivalent check: `sh ci.sh` compiled the source and ran four local tests, exit 0. [Raw output](evidence/ci-local.txt), [source revision hashes](evidence/revision.txt), [Bitbucket configuration](bitbucket-pipelines.yml). No hosted CI run or Git commit is claimed.
 
 The earlier November 22 FE-1 SQLite uniqueness experiment reported a duplicate insert rejection and final count of one. The new prototype exercises conflict-safe storage and saved-result reuse but does not establish PostgreSQL concurrent-write behavior.
 
 ## 10 Test plan and execution results
 
-### T1 — normal local test
+Observed December 14 on the reconstructed local harness. [Raw CI output](evidence/ci-local.txt) and [source hashes](evidence/revision.txt) identify the tested revision. No Git revision or hosted CI result is available.
 
-- Setup: fresh temporary SQLite database, 10 synthetic jobs, two worker processes, model identifier SIM1.
-- Expected: 10 completed jobs and 10 unique results; no missing jobs.
-- Actual: 10 completed jobs and 10 stored results; assertions passed. This validates synthetic processing, not real inference (FR-2 remains open).
-- Revision: local prototype v0.1, exact source [SHA-256 hashes](evidence/revision.txt); no Git revision available.
-- Raw evidence: [CI log](evidence/ci-local.txt).
+| Test | Expected | Observed / status |
+|---|---|---|
+| T1 normal | 10 completed jobs, 10 unique results | Passed locally: 10/10; synthetic inference only |
+| T2 concurrent duplicate inserts | One authoritative result across batches | Deferred: PostgreSQL integration not available |
+| T3 post-commit exit | One unchanged result, two attempts, completed job | Passed locally: exit 17; W1 saved, W2 reused; recovery interval 0.018055 s |
+| T4 pre-commit exit | No result before recovery; one afterward | Passed locally: exit 16; W1 started, W2 saved; recovery interval 0.033217 s |
+| T5 invalid input | Failed job without prediction; other jobs complete | Passed for injected invalid flag: one failed, two completed, two results; real corrupt-image decoding untested |
+| T6 benchmark | Compare identical workloads | Passed synthetic comparison below; real workload blocked |
 
-### T3 — selected adverse test (A2)
-
-- Setup: fresh database with one synthetic job; W1 commits a result and deliberately exits with code 17 before simulated acknowledgment. Supervisor joins W1, resets its claim, then starts W2.
-- Expected: one saved result before recovery; W2 reuses it unchanged; two attempts and one completed job afterward.
-- Actual: exit 17, one claimed job and one saved result before reset; one claim reset; final one completed job, one unchanged result, attempts W1 saved and W2 reused. Measured reset-to-replacement-exit interval 0.008143 s. This is not broker redelivery latency.
-- Revision and raw evidence: [source hashes](evidence/revision.txt), [CI log](evidence/ci-local.txt).
-- Outcome: simulation passed; FR-4 and QT-2 remain unverified because no RabbitMQ or continuously running surviving worker was used. Recovery plan: implement manual acknowledgments in RabbitMQ, PostgreSQL transactions, start both consumers before submission, kill W1 at the post-commit pause, verify broker redelivery and W2 reuse/ack with logs and SQL.
+T3/T4 start W2 only after W1 exits and the supervisor resets its claim. These intervals measure local reset-to-replacement completion, not RabbitMQ redelivery or recovery with a continuously available consumer. FR-4 and QT-2 remain open.
 
 ### T6 — measured synthetic benchmark
 
-Same 20 synthetic jobs, 20 ms sleep per job, fresh SQLite state, three alternating runs per worker count. Wall-clock seconds include database setup, worker startup and completion/inspection. One-worker local mode is the meaningful reference for this simulation; it is not the intended real-model sequential baseline.
+20 synthetic jobs per run, 20 ms sleep per job, fresh SQLite database, three alternating runs per worker count. Wall-clock time includes setup, startup and inspection. The one-worker mode is the local baseline, not the real-model sequential baseline.
 
-| Workers | Run 1 (s) | Run 2 (s) | Run 3 (s) | Median (s) | Jobs/s |
-|---|---:|---:|---:|---:|---:|
-| 1 | 0.464392 | 0.457172 | 0.472805 | 0.464392 | 43.07 |
-| 2 | 0.243546 | 0.243311 | 0.241528 | 0.243311 | 82.20 |
+| Workers | Run 1 (s) | Run 2 (s) | Run 3 (s) | Median (s) |
+|---|---:|---:|---:|---:|
+| 1 | 0.610915 | 0.583025 | 0.694563 | 0.610915 |
+| 2 | 0.297466 | 0.308137 | 0.333287 | 0.308137 |
 
-Observed synthetic speedup: 1.91x. All six runs completed 20/20 jobs, no missing or failed jobs. Environment: environment: 3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0] Linux-6.18.64-x86_64-with-glibc2.41 cpu_count= 5 sqlite= 3.46.1. No GPU or trained model used. [Raw benchmark output](evidence/benchmark.txt). Sleep-based workloads overlap easily and do not predict CPU inference performance. QT-1 and QT-2 remain targets, not achieved real-system measurements.
-
-### Remaining acceptance tests
-
-T2: concurrent PostgreSQL inserts across batches; T4: worker killed before commit; T5: corrupt image terminal failure; T6: repeat with actual fixed image manifest, checkpoint, preprocessing, sequential baseline and queued one/two-worker modes. Record CPU/RAM, model hashes, errors and elapsed time. No results claimed for these outstanding tests.
+Observed speedup: 1.98x; all six runs completed 20/20 with no failed or missing jobs. Python 3.13.5, Linux x86-64, five reported CPUs, SQLite 3.46.1. [Raw benchmark](evidence/benchmark.txt). Sleep overlaps readily; these results do not establish real CPU inference throughput. QT-1 remains open. Repeat with actual manifest, model hashes, preprocessing, RAM/CPU and sequential versus queued modes.
 
 ## 11 Risks and maintenance
 
@@ -384,6 +383,25 @@ From the repository root run `python pipeline.py test`, `python pipeline.py benc
 
 Maintain pinned dependency versions, schema migrations, structured logs, and a reproducible test manifest. Review attempt history and storage growth; define retention before long-running deployment. Keep credentials outside source control.
 
+### Diagnosis and likely future change
+
+Inspect the CI output for assertion failures, worker exit codes, job states, saved results and attempt outcomes. A claimed job with a saved result indicates a possible post-commit interruption; a claimed job without a result requires recomputation. Only reset a claim after confirming its owner exited. Local temporary databases are discarded after each run; do not treat rerunning as durable recovery. For the proposed deployment, inspect broker unacknowledged counts, database connectivity and worker logs before restarting; preserve committed rows.
+
+A likely Semester II change is adding a read-only result viewer with filtering by batch and status. The viewer adds a UI and query API, while workers and broker remain unchanged. The API returns job identity, status, prediction and error; batch/job relationships and indexes support filtering. Add tests for empty batches, failed jobs, pagination, and consistent results during retries. Do not expose arbitrary filesystem paths or credentials.
+
+### Semester II milestones (proposed; owner: project developer)
+
+| Milestone | Dependency | Completion criteria |
+|---|---|---|
+| 1. Reproducible workload | Access to model and images | Fixed manifest, hashes, preprocessing and documented provenance |
+| 2. Real inference adapter | 1 | Valid images produce expected schema; corrupt images fail explicitly |
+| 3. Broker and database integration | 2 | T2–T5 pass with actual services; bounded retries and dead-letter handling demonstrated |
+| 4. Benchmark and CI | 3 | Real sequential and queued runs recorded; hosted CI passes at identified revision; QT targets assessed |
+| 5. One-region viewer | 3 | Operator can filter and inspect completed, failed and pending jobs; viewer tests pass |
+| 6. Handoff | 4, 5 | Startup/recovery guide reproduced and limitations documented |
+
+Responsible design: verify image licensing and retention, restrict access to local assets, avoid exposing personal information, and distinguish predicted road features from actual officer presence. A future driver-facing feature requires separate safety and user-need evaluation; it must not encourage unsafe driving. The developer owns these checks before expanding scope.
+
 ## 12 Revision history, feedback response, and references
 
 | Revision date | Change | Reason / affected sections |
@@ -397,6 +415,8 @@ Maintain pinned dependency versions, schema migrations, structured logs, and a r
 
 | December 7, 2026 | Local prototype, tests, benchmark, startup/recovery instructions | Sections 4–11; feedback record unchanged |
 
+| December 14, 2026 | Reconstructed harness, added adverse tests, reran benchmark, added diagram and Semester II milestones | Sections 4–12; final reconciliation |
+
 ### Feedback and response record
 
 The following items are from actual instructor feedback on the previous assignments, supplied November 23, 2026. These are not fabricated peer comments.
@@ -404,16 +424,18 @@ The following items are from actual instructor feedback on the previous assignme
 | Source | Feedback received | Substantive response | Sections | Status |
 |---|---|---|---|---|
 | Instructor, earlier review | Driver map scenario did not match the worker-crash experiment; identify the first stakeholder and reduce Semester II scope | Made the pipeline developer the primary user and made a one-region result viewer the initial Semester II goal; driver map and external reports deferred | 1, 4, 9 | Revised; developer impact still needs measurement |
-| Instructor, requirements review | CR-1 omitted the saved-result/lost-acknowledgment case; invalid images had no terminal outcomes | Added IMG-017/M1 commit-before-crash retry and IMG-018/M1 corrupt-image failure examples; expanded FR-4/CR-1 and interface errors | 2, 5, 9 | Specified; RabbitMQ test pending |
-| Instructor, requirements review | Two-worker requirement favored the candidate by construction; timing lacked workload/environment details | Reframed FR-3 as one-versus-two comparison on the same 20 images; identified model, input, and hardware measurements to record | 2, 3, 9 | Test plan revised; timing not measured |
+| Instructor, requirements review | CR-1 omitted the saved-result/lost-acknowledgment case; invalid images had no terminal outcomes | Added IMG-017/M1 commit-before-crash retry and IMG-018/M1 corrupt-image failure examples; expanded FR-4/CR-1 and interface errors | 2, 5, 9 | Local saved-result and invalid-flag tests passed; RabbitMQ and actual decoding pending |
+| Instructor, requirements review | Two-worker requirement favored the candidate by construction; timing lacked workload/environment details | Reframed FR-3 as one-versus-two comparison on the same 20 images; identified model, input, and hardware measurements to record | 2, 3, 9 | Synthetic timing measured; real workload timing blocked |
 | Instructor, presentation review | Clarify inference versus training and do not use personal speed-limit views as user evidence | Explicitly scoped distributed work to inference and separated unverified driver demand from the first user | 1, 4 | Revised |
-| Instructor, document review | Missing workflow asset and incorrect filename | Removed dependency on missing workflow PNG; architecture diagrams are embedded as Mermaid. Submit exact `DESIGN.md` | 1, 4, 12 | Markdown corrected; verify rendering in Bitbucket |
+| Instructor, document review | Missing workflow asset and incorrect filename | Removed dependency on missing workflow PNG; architecture diagrams are embedded as Mermaid. Submit exact `DESIGN.md` | 1, 4, 12 | Embedded SVG added; remote rendering/access unverified |
 
 **November 29 follow-up:** The lost-ack feedback is now traced through Sections 6–8 and T3; invalid-image feedback through A3/T5; fair comparison through T6. These are design revisions, not completed integration tests.
 
-**Unresolved:** Real worker redelivery, PostgreSQL concurrent-write behavior, timing results, stable dataset/model provenance, and bounded retry/dead-letter implementation are not yet verified. The earlier oral peer-review score was 0/10; this written revision does not claim that review was completed. Mermaid diagrams are embedded; if Bitbucket does not render them, export and commit PNG/SVG versions before submission.
+**December 14 response:** Added T4 and synthetic T5, refreshed T1/T3/T6 evidence, and added the local diagram. No feedback was declined; integration-dependent responses remain partial.
 
-**Assistance and reuse:** ChatGPT helped revise the design, create the Mermaid diagrams, and execute the SQLite constraint experiment. The project reuses the author's existing highway-image model and dataset. This file is an edited deliverable, **not evidence of a Git commit**.
+**Unresolved:** Real worker redelivery, PostgreSQL concurrent-write behavior, real-model timing results, stable dataset/model provenance, and bounded retry/dead-letter implementation are not yet verified. The earlier oral peer-review score was 0/10; this written revision does not claim that review was completed. Mermaid diagrams are embedded; if Bitbucket does not render them, export and commit PNG/SVG versions before submission.
+
+**Assistance and reuse:** ChatGPT helped revise the design, create diagrams, reconstruct the local harness and execute the local tests and benchmark. The project reuses the author's existing highway-image model and dataset. This file is an edited deliverable, **not evidence of a Git commit**.
 
 ### References
 
@@ -424,4 +446,4 @@ The following items are from actual instructor feedback on the previous assignme
 5. SQLite. [UPSERT](https://www.sqlite.org/lang_upsert.html). FE-1 conflict-safe insert behavior.
 6. CSC 59866. [Design document template](https://bitbucket.org/ccny_kbrown6/csc59866_fall2026/src/main/design_document/DESIGN_DOCUMENT_TEMPLATE.md). Course document structure.
 
-**Diagram note:** The architecture diagrams are embedded as Mermaid source in this document, with no links to missing assets. Verify Bitbucket rendering; export images if necessary.
+**Diagram note:** Figure 1 is a bundled SVG; target architecture and sequence diagrams are embedded Mermaid source. Remote Bitbucket rendering and access were not verified.
