@@ -3,15 +3,30 @@
 **Author:** Tanvir Islam  
 **Course:** CSC 59866  
 **Selected project and option:** A02 Fair scheduling for shared AI computing; Option 1  
-**Current assignment:** 5  
-**Commit deadline:** December 7, 2026, at 6:30 p.m. New York time  
-**Monday presentation:** December 7, 2026, at 6:30 p.m. New York time  
-**Last updated:** December 6, 2026  
-**Document status:** Revised
+**Current assignment:** 6  
+**Commit deadline:** December 14, 2026, at 6:30 p.m. New York time  
+**Monday presentation:** December 14, 2026, at 6:30 p.m. New York time  
+**Last updated:** December 13, 2026  
+**Document status:** Final for Semester I
  
 ## Progress note
  
-No feedback was received on Assignment 4, so the earlier responses in Section 12 still apply. This week I built the full path: the simulator now loads a workload file, runs FIFO or fair-share, checks the 8-GPU limit and that every job runs once, and saves four result files only after the checks pass. I added README instructions, a CI workflow, and tests T1 to T5, which all passed. In the selected adverse test, a run stopped at 30 hours saved nothing, and reruns matched the uninterrupted run byte for byte. The benchmark against the FIFO baseline met the fairness target in all 11 uneven workloads but only 2 of 10 balanced ones. The main new issue: in T5, fair-share added 12% to total completion time because strict order left GPUs idle. Next I will test gap filling.
+No feedback was received on Assignment 5, so the responses in Section 12 still apply. This week I finished the design. I investigated the main open problem: in T5, fair-share added 12% to total completion time. The cause is that for 40.5 hours Ben had one 4-GPU job running and Ana had two 1-GPU jobs, which left 2 GPUs that no waiting job could use. I tested gap filling on a copy of the scheduler. It did not change T5, it shortened total completion time in 16 of 21 workloads, but it made the worst light-user slowdown worse in 5. So the 12% stays as a documented limit, and fixing it is the first Semester II milestone. I also completed Section 11, added a requirement-to-evidence table, and labeled the status of each part. The simulator code and tests did not change.
+ 
+## Contents
+ 
+1. [Problem research and scope](#1-problem-research-and-scope)
+2. [Requirements and system specification](#2-requirements-and-system-specification)
+3. [Alternatives and selected solution](#3-alternatives-and-selected-solution)
+4. [Architectural design](#4-architectural-design)
+5. [Component design and interfaces](#5-component-design-and-interfaces)
+6. [Data structure design](#6-data-structure-design)
+7. [Algorithm design and execution](#7-algorithm-design-and-execution)
+8. [Failures and security](#8-failures-and-security)
+9. [Implementation and feasibility](#9-implementation-and-feasibility)
+10. [Testing and verification](#10-testing-and-verification)
+11. [Operation maintenance and future work](#11-operation-maintenance-and-future-work)
+12. [Revision history and references](#12-revision-history-and-references)
  
 ## 1 Problem research and scope
  
@@ -84,7 +99,7 @@ Fair use in this project means **each user who currently has work gets an equal 
  
 In the random workloads, each job's GPU count is chosen from {1, 2, 4} and its run time from {0.5, 1, 2, 4, 6} hours. Each random workload runs with seeds 1 to 10.
  
-**Semester II scope:** Keep the same question, workloads, seeds, metrics, and success target, and add one policy: fair-share with a limit on how many GPUs one user can hold at once. If the public trace fits, add it as a fourth workload.
+**Semester II scope:** Keep the same question, workloads, seeds, metrics, and success target. First fix the T5 completion-time cost with a reservation rule, then add gap filling and a per-user GPU limit as options, and add a public trace sample as a fourth workload (milestones in Section 11).
  
 **Exclusions:** This project does not include real hardware, making individual jobs run faster, scheduling across multiple clusters, billing, security, or pausing jobs that are already running.
  
@@ -99,7 +114,7 @@ In the random workloads, each job's GPU count is chosen from {1, 2, 4} and its r
 | F5 | Give identical results for the same input, policy, and seed | Two runs produce identical results | T3 (passed: byte-identical files) |
 | C1 | GPUs in use never exceed 8, and a job never starts with fewer GPUs than it asked for | Jobs 2 and 3 (4 GPUs each) become ready at the same moment with 4 GPUs free; only one may start | Section 5, operation "start next jobs"; T2 (passed) |
 | C2 | The set of finished job IDs equals the set of accepted job IDs, every accepted ID starts and finishes exactly once, and no job starts before it was submitted | With accepted IDs {A, B, C}, finishes {A, B, B} must fail, because C is missing and B repeats | Section 5, results recorder; T2 (passed) |
-| Q1 | Fair-share cuts the worst light-user slowdown by at least 50% versus FIFO, with total completion time no more than 10% higher, on the burst and one-heavy-user workloads | Compare both runs' results on the same jobs and seeds | Target; measured in T1 and the Section 10 benchmark (met on 11 of 11 uneven workloads) |
+| Q1 | Fair-share cuts the worst light-user slowdown by at least 50% versus FIFO, with total completion time no more than 10% higher, on the burst and one-heavy-user workloads | Compare both runs' results on the same jobs and seeds | Proposed target; measured in T1 and the Section 10 benchmark (met on 11 of 11 uneven workloads; time limit not met in adverse test T5) |
  
 **Inputs and outputs:**
  
@@ -128,6 +143,7 @@ In the random workloads, each job's GPU count is chosen from {1, 2, 4} and its r
 |---|---|---|---|
 | Strict FIFO, simple baseline ([SchedMD, 2019](https://slurm.schedmd.com/SLUG19/Priority_and_Fair_Trees.pdf)) | Simple, predictable, keeps GPUs busy | Light users wait behind a heavy user's batch: Ana's slowdown is 120.83 | Measured in Section 9 |
 | Fair-share priority ([SchedMD, classic fair-share](https://slurm.schedmd.com/classic_fair_share.html)) | Moves users below their share ahead | Cannot help until a running job finishes, because there is no pausing; makes heavy users wait longer; no benefit when demand is balanced | Measured in Section 9 |
+| Fair-share plus gap filling (Slurm's default backfill, [SchedMD, scheduling guide](https://slurm.schedmd.com/sched_config.html)) | A smaller job may use idle GPUs if it does not delay the chosen job | Did not change T5; made the worst light-user slowdown worse in 5 of 21 workloads | Observed in a check script ([gapfill_log.txt](evidence/gapfill_log.txt)); not in the simulator |
 | Fair-share plus per-user GPU cap (Semester II) | Could keep GPUs free so small jobs start immediately | With a cap of 6 and 4-GPU jobs, Ben can use only 4 of 8 GPUs when alone | Assumed; not built |
 | Finish-time fairness, Themis ([Mahajan et al., 2020](https://www.usenix.org/conference/nsdi20/presentation/mahajan)) | Designed for AI jobs; improved fairness by more than 2.25 times on a production trace | Auction design is complex and built for large clusters | Documented; reference only |
  
@@ -152,7 +168,7 @@ In the random workloads, each job's GPU count is chosen from {1, 2, 4} and its r
 **Options:** strict FIFO only; fair-share priority; fair-share plus a per-user GPU cap; Themis finish-time fairness.  
 **Decision and reason:** Fair-share priority. In the experiment it cut the worst light-user slowdown by 65% to 96% in every uneven run, with completion-time changes between −7.3% and +7.9%. Its formula is documented and used by Slurm. The cap is deferred to Semester II, and Themis is too complex for six weeks.  
 **Consequences:** Light users are protected; the heavy user's worst slowdown rises (for example, from 59 to 90 in one-heavy-user seed 1). Fair-share cannot help until a running job finishes. Balanced workloads gain little.  
-**Status and revisit condition:** Accepted. Revisit if, with gap filling or the public trace, fair-share fails Q1 in more than 2 of 10 uneven runs, or adds more than 10% to completion time.
+**Status and revisit condition:** Accepted. Revisit if, with reservation, gap filling, or the public trace (Semester II), fair-share fails Q1 in more than 2 of 10 uneven runs, or adds more than 10% to completion time.
  
 ### Decision 2
  
@@ -161,6 +177,14 @@ In the random workloads, each job's GPU count is chosen from {1, 2, 4} and its r
 **Decision and reason:** Worst light-user slowdown. In the burst experiment, the longest-wait measure barely moved (59.92 to 57.00 hours, a 5% cut) because Ben's last job waits behind his own batch, even though Ana's wait fell from 59.92 to 5.92 hours. Jain's index over all users scored FIFO 0.935 and fair-share 0.514 in one-heavy-user seed 1, rewarding everyone waiting equally long.  
 **Consequences:** The measure matches the problem, but it needs a light/heavy rule (demand at most 1/n of the total). The heavy user's cost must always be reported beside it so it is not hidden.  
 **Status and revisit condition:** Accepted. Revisit if the light/heavy split changes for small changes in the workload, or if reviewers want a cost limit on heavy users.
+ 
+### Decision 3
+ 
+**Context and requirement:** In T5, fair-share added 12% to total completion time, above Q1's 10% limit.  
+**Options:** add gap filling now; add a reservation rule now; keep the simulator as it is, document the limit, and fix it first in Semester II.  
+**Decision and reason:** Document the limit. The cause is that 2 GPUs stay free while Ben's next job needs 4 (Section 10), so no smaller job can fill them. Gap filling was tested and left T5 unchanged at 55.00 hours, and it made the worst light-user slowdown worse in 5 of 21 workloads. A reservation rule might fix T5, but it would change Ana's results and every test expectation, and it has not been tested.  
+**Consequences:** Q1's time limit holds on the target workloads (burst and one heavy user) but not in T5. The 12% is reported, not hidden.  
+**Status and revisit condition:** Accepted for Semester I. Revisit at Semester II milestone M1.
  
 ## 4 Architectural design
  
@@ -249,7 +273,7 @@ In the random workloads, each job's GPU count is chosen from {1, 2, 4} and its r
  
 The operation's queue holds Job records, it reads and updates the User usage and Cluster records, and each call adds one Decision record.
  
-**Still being worked out:** behavior when a job fails partway, which is excluded for now.
+**Deferred:** behavior when a job fails partway. Jobs never fail in this simulator (Section 8).
  
 ## 6 Data structure design
  
@@ -422,15 +446,29 @@ burst-fair-s0: 23 jobs accepted, 0 rejected
  
 | Part | Status |
 |---|---|
-| Job loader, scheduler with FIFO and fair-share, usage tracker, results recorder, results writer, workload generator | Built ([gpu_sched.py](gpu_sched.py)) |
+| Job loader, scheduler with FIFO and fair-share, usage tracker, results recorder, results writer, workload generator | Implemented and observed in tests ([gpu_sched.py](gpu_sched.py)) |
 | Event engine | Reused: SimPy 4.1.2 |
 | 8-GPU cluster, users, time, and job running | Simulated |
 | Workloads | Generated ([workloads/](workloads/)); the public trace is not used yet |
-| Charts | Incomplete: results are tables only |
-| Gap filling, per-user GPU cap | Deferred to Semester II |
-| Public trace sample | Blocked: the full trace is 6.6 GB; a smaller sample still has to be extracted |
+| Charts | Deferred: results are tables only |
+| Gap filling | Tested in a check script only ([gapfill_check.py](gapfill_check.py)); deferred to Semester II (M2) |
+| Reservation rule, per-user GPU cap | Proposed; deferred to Semester II (M1, M5) |
+| Public trace sample | Blocked: the full trace is 6.6 GB; a smaller sample still has to be extracted (M3) |
  
-**Run instructions and CI:** Setup, run, test, and recovery commands are in [README.md](README.md). The CI workflow ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push to this branch: it installs `requirements.txt` on Python 3.12, runs `python -m unittest -v` (tests T1 to T5), and runs `python bench.py ci_benchmark.csv`.
+**Run instructions and CI:** Setup, run, test, and recovery commands are in [README.md](README.md). To reproduce every result in this document from a fresh copy:
+ 
+```bash
+git clone https://github.com/tanviriss/csc59866-fall2026-senior-project-group.git
+cd csc59866-fall2026-senior-project-group
+git checkout tanvir-islam
+pip install -r requirements.txt
+python3 -m unittest -v      # T1 to T5
+python3 bench.py out.csv    # benchmark, FIFO baseline vs fair-share
+python3 analyze_t5.py       # idle GPU-hours in T5
+python3 gapfill_check.py    # gap-filling check
+```
+ 
+ The CI workflow ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push to this branch: it installs `requirements.txt` on Python 3.12, runs `python -m unittest -v` (tests T1 to T5), and runs `python bench.py ci_benchmark.csv`.
  
 | CI record | Value |
 |---|---|
@@ -438,6 +476,7 @@ burst-fair-s0: 23 jobs accepted, 0 rejected
 | Run | [CI run #1 on branch tanvir-islam](https://github.com/tanviriss/csc59866-fall2026-senior-project-group/actions/workflows/ci.yml?query=branch%3Atanvir-islam) |
 | Result | **Success** in 10 s: all 6 tests passed and the benchmark completed. One warning: GitHub reported that the checkout and setup-python actions target Node.js 20, which is deprecated; this does not affect the tests |
 | Local run of the same steps | 6 tests passed in 0.35 s ([tests_log.txt](evidence/tests_log.txt)) |
+| Changes since this run | Assignment 6 added [gapfill_check.py](gapfill_check.py) and its log and changed documentation. gpu_sched.py, the tests, and the CI workflow are unchanged (code version `ec87b530303d`) |
  
 **Feasibility experiment 1:**
  
@@ -499,7 +538,41 @@ Simulation speed: median 1.02 ms per run (maximum 1.58 ms), median of 5 repeats 
  
 **Actual results:** Fair-share meets Q1 in all 11 uneven-demand workloads, which is the problem this project targets. It does not reliably help when demand is balanced, and the heavy user always pays: Ben's longest wait doubled in T5.
  
-**Limits and next test:** The results describe generated workloads on a simulated cluster with known run times and no gap filling; they do not show how a real cluster would behave. The extra time in T5 comes from strict order: fair-share left 84 GPU-hours idle while jobs were waiting (FIFO: 0), because Ben's chosen 4-GPU job had to wait for 4 free GPUs while Ana's 1-GPU jobs finished one at a time ([t5_idle_log.txt](evidence/t5_idle_log.txt), from [analyze_t5.py](analyze_t5.py)). Next test: add gap filling to both policies and rerun T5 and the benchmark; if total completion time stays above +10%, add the cost to Q1's limits.
+**The T5 problem and what was done about it:**
+ 
+| Question | Finding | Evidence |
+|---|---|---|
+| Where does the extra 12% come from? | Fair-share left 84 GPU-hours idle while jobs were waiting (FIFO: 0) | [t5_idle_log.txt](evidence/t5_idle_log.txt), from [analyze_t5.py](analyze_t5.py) |
+| Why were GPUs idle? | For 40.5 hours, Ben had one 4-GPU job running and Ana had two 1-GPU jobs running, with none of Ana's jobs waiting. That leaves 2 free GPUs, and Ben's next job needs 4. This explains 81 of the 84 idle GPU-hours | [gapfill_log.txt](evidence/gapfill_log.txt) |
+| Does gap filling fix it? | No. With gap filling, T5 still takes 55.00 hours, because no waiting job fits in 2 GPUs | [gapfill_log.txt](evidence/gapfill_log.txt), from [gapfill_check.py](gapfill_check.py) |
+| What does gap filling do elsewhere? | It changed fair-share's result in 17 of 21 workloads: shorter total completion time in 16 (up to 4.0 hours, heavy_s9), but a worse worst light-user slowdown in 5 (heavy_s8: 1.71 → 13.74) | [gapfill_log.txt](evidence/gapfill_log.txt) |
+ 
+**Result:** The 12% is the cost of giving Ana's small jobs priority when the job sizes do not pack into 8 GPUs. It is kept as a documented limit (Decision 3). The fix to test first is a reservation rule (Section 11, M1).
+ 
+**Limits:** The results describe generated workloads on a simulated cluster with known run times and no job failures. They do not show how a real cluster would behave.
+ 
+**Requirement-to-evidence traceability:**
+ 
+| Requirement | Operation | Design decision | Tests and evidence | Status |
+|---|---|---|---|---|
+| F1 load and reject | Job loader | Section 6 invalid combinations | T4; [tests_log.txt](evidence/tests_log.txt) | Implemented, observed |
+| F2 same jobs under both policies | Start next jobs | Decision 1 | T1; [runs/](evidence/runs/) | Implemented, observed |
+| F3 per-job and per-user results | Results recorder | Decision 2 | T1; [t1_normal_log.txt](evidence/t1_normal_log.txt) | Implemented, observed |
+| F4 run measures | Results recorder | Decision 2 | T1; summary files | Implemented, observed |
+| F5 identical reruns | Whole run, atomic save | Section 4 saved state | T3; [t3_interrupted_log.txt](evidence/t3_interrupted_log.txt) | Implemented, observed |
+| C1 never over 8 GPUs | Start next jobs, finish | Section 7 protected step | T2; 42 benchmark runs | Implemented, observed |
+| C2 each job once | Results recorder | Section 6 ownership | T2; T3; 42 benchmark runs | Implemented, observed |
+| Q1 fairness target | Start next jobs (fair-share) | Decisions 1, 2, 3 | T1; [benchmark.csv](evidence/benchmark.csv) | Observed on 11 of 11 target workloads; time limit not met in T5 |
+ 
+**Not yet supported, and the work needed:**
+ 
+| Gap | Work needed | Milestone |
+|---|---|---|
+| Q1's time limit in cases like T5 | Test a reservation rule on T5 and all 21 workloads | M1 |
+| Gap filling without hurting light users | Add it as an option and find why 5 workloads got worse | M2 |
+| Results on real usage | Extract and convert a public trace sample | M3 (blocked by trace size) |
+| Run-time estimates that are wrong | Rerun the benchmark with random run-time error | M6 |
+| Jobs that fail partway | Not planned; stays excluded | Deferred |
  
 ## 11 Operation maintenance and future work
  
@@ -511,25 +584,65 @@ Simulation speed: median 1.02 ms per run (maximum 1.58 ms), median of 5 repeats 
 4. Problems show as `ERROR:` with exit code 1 or 2:
    - "C1 violated" or "C2 violated" means a code bug; the message names the time and the job IDs.
    - "refusing to overwrite" means the run was already saved.
-   - "missing columns" means the workload file is malformed.
+   - "workload file is missing columns" means the workload file is malformed.
    - A rejected count larger than expected means bad workload rows; their reasons are printed and saved in the rejected CSV.
 5. `python3 -m unittest -v` checks that the installation behaves as documented.
  
 **Recovery:** No results are saved for a failed or interrupted run. Delete any leftover `.tmp` file in the output folder and rerun the same command. Verify recovery by comparing the new results file's SHA-256 with an earlier run of the same workload, policy, and seed, which must match exactly (as shown in T3).
  
-**One future change (draft): adding gap filling.** Scheduler: continue to a smaller job that fits instead of stopping. Interface: a new policy option. Data: decision records list skipped job IDs. Tests: a new C1 test where a small job fills a gap, and new T1 and T5 expectations.
+**One likely future change: adding gap filling.** Real schedulers such as Slurm fill gaps by default, and the check script showed it shortens total completion time in 16 of 21 workloads. It would be added as an option, off by default.
+ 
+```text
+IN START_NEXT_JOBS, replace BREAK with:
+    ready ← earliest time enough GPUs free up for the chosen job (from running jobs' finish times)
+    fill ← first queued job (by submit_h, job_id) with gpus ≤ free_gpus and t + run_h ≤ ready
+    IF fill exists: start fill and continue the loop
+    ELSE: BREAK
+```
+ 
+| Affected part | Effect |
+|---|---|
+| Components | Scheduler: the operation above. Results recorder: a new measure, idle GPU-hours while jobs wait. Loader, event engine, usage tracker, and cluster are unchanged |
+| Interfaces | A new `--gap-fill` option. run_id gets a `-gf` suffix so results never overwrite runs without it |
+| Data | Decision records add `filled_ids` and `ready_h`. Summary adds `gap_fill` and `idle_gpu_h` as new last columns, so older files still read correctly |
+| Tests | T1 to T5 with the option off must give byte-identical files to the saved evidence. New T6: a small job fills a gap, and the chosen job's start time does not move. C1 and C2 are checked as before. The benchmark is rerun with the option on and off |
+ 
+**Update and rollback:** Each change is a separate commit, and every summary file records the code version. New behavior is added as an option that is off by default, so existing results do not change. To roll back, check out the previous commit, rerun the tests, and compare the SHA-256 of the new files with the saved evidence. Old result files are never overwritten.
+ 
+**Semester II milestones:**
+ 
+| Milestone | Weeks | Depends on | Completion criterion |
+|---|---|---|---|
+| M1 Reservation rule for T5: once the chosen job has waited a set time, later jobs may not take the GPUs it needs | 1 to 2 | None | T5 and all 21 workloads rerun for waits of 0.5, 1, and 2 hours. Either Q1 is met on T5, or the trade-off between Ana's slowdown and total time is recorded as a decision in Section 3 |
+| M2 Gap filling as an option | 2 to 3 | M1 (shares the "when can the chosen job start" calculation) | T1 to T5 unchanged with the option off; T6 passes; the 5 workloads where light users got worse are explained |
+| M3 Public trace sample | 1 to 4, alongside M1 and M2 | None | A converter turns at least 1,000 jobs from the Philly trace into a workload CSV that the loader accepts, with reasons for every rejected row |
+| M4 One queue per user, for speed | 4 to 5 | M3 | The trace sample runs in under 1 minute, and results on the 21 workloads are byte-identical to the current code |
+| M5 Fair-share with a per-user GPU limit | 5 to 7 | M2, M4 | All policies compared on the 21 workloads and the trace sample with the same checks; requirement-by-policy table updated |
+| M6 Wrong run-time estimates | 7 to 8 | M5 | Benchmark rerun with ±50% random error in run times; Q1 pass counts reported for each policy |
+ 
+**Risks:**
  
 | Risk | Early sign | Response or fallback |
 |---|---|---|
-| Results depend on generated workloads | A sample of the public trace shows a different light/heavy pattern | Add the trace sample as a fourth workload and report both |
-| Fair-share's cost in total completion time | T5 already shows +12% | Test gap filling; if the cost remains, state it as a Q1 limit |
-| Fair-share's cost to heavy users is too high | Ben's longest wait doubles (T5) | Add a cost limit to Q1, or test a cap or aging rule |
-| The queue scan is too slow for the trace | A run over 10,000 jobs takes minutes | Keep one queue per user |
+| The T5 cost cannot be fixed without hurting light users | M1 shows Ana's slowdown rising past half of FIFO's | Keep the cost as a stated limit of Q1 and report it with every result |
+| Results depend on generated workloads | A trace sample shows a different light/heavy pattern | Add the trace sample as a fourth workload and report both |
+| The trace sample cannot be extracted | Download or conversion fails by week 4 | Use a smaller published sample, or keep generated workloads and say so |
+| Fair-share's cost to heavy users is too high | Ben's longest wait doubles (T5) | Add a cost limit to Q1, or test the GPU limit or an aging rule |
+| The queue scan is too slow for the trace | A run over 10,000 jobs takes minutes | M4: one queue per user |
 | A SimPy update changes results | CI fails, or T1 numbers change | SimPy is pinned to 4.1.2; CI reruns T1 to T5 on every push |
  
-**Maintenance:** Keep each workload file and seed with its results; every summary records the code version. CI reruns the tests on every push. Record any change to the priority formula or measures in Section 12.
+**Responsible design:**
  
-**Update and rollback, responsible design, and Semester II milestones:** *Work to come.*
+| Consideration | Response |
+|---|---|
+| Fairness to heavy users | Their cost is always reported beside the main measure (Decision 2), so a policy cannot look good by hiding it |
+| Honest claims | Results are from a simulation of one 8-GPU cluster. They support a choice of policy for testing, not a claim that fair-share works on a real cluster |
+| Privacy in the trace | Use only the fields needed. Keep the trace's user IDs as given, do not try to link them to people, and do not publish more of the trace than the sample used |
+| Gaming the scheduler | Splitting work across two names gets two shares in the simulation (Section 8). A real cluster would tie shares to accounts |
+| Who decides | The administrator chooses the policy. The report shows each policy's gains and costs rather than naming one as best for everyone |
+| Integrity of results | Fixed workloads and seeds, the code version in every summary, and SHA-256 checks let anyone regenerate and compare every result |
+ 
+**Maintenance:** Keep each workload file and seed with its results. CI reruns the tests on every push. Record any change to the priority formula or measures in Section 12.
  
 ## 12 Revision history and references
  
@@ -540,37 +653,41 @@ Simulation speed: median 1.02 ms per run (maximum 1.58 ms), median of 5 repeats 
 | November 22, 2026 | Selected fair-share; changed the fairness measure; added architecture, interface, and experiment | Grading feedback on Assignments 1 and 2, and experiment 1 |
 | November 29, 2026 | Added data records, file formats, pseudocode, sequences, failure and misuse cases, test plan, and risks | Assignment 4; no new feedback on Assignment 3 |
 | December 6, 2026 | Built the full path, tests T1 to T5, benchmark, README, and CI; reconciled Sections 4 to 8 with the code; added startup and recovery | Assignment 5; no new feedback on Assignment 4; test and benchmark results |
+| December 13, 2026 | Found the cause of the T5 cost and tested gap filling; added Decision 3, the traceability table, status labels, the gap-filling change analysis, update and rollback, Semester II milestones, risks, and responsible design; added contents | Assignment 6; no new feedback on Assignment 5; [gapfill_log.txt](evidence/gapfill_log.txt) |
  
 **Feedback response record:**
  
-| Feedback received | Change made | Where |
-|---|---|---|
-| The workload is an example, not a documented local case | Evidence separates the published study from the simulated scenario | Section 1 evidence |
-| State assumptions: strict queue, no backfilling, no preemption | Stated for both policies; made "no gap filling" a rule | Section 1 rule 7; Section 2 assumptions |
-| Make the workload repeatable; list Chen's arrivals | Exact burst table; random workloads defined with seeds 1 to 10 | Section 1 |
-| Priority needs explicit normalization and an active-user rule | Rules 1, 2, 5, and 6 with a worked example | Section 1 |
-| C2 count check can hide a missing and a duplicate job | C2 now compares job-ID sets and requires exactly one run per ID | Section 2 |
-| Jain's index needs a worked example and a stated active-user rule | Worked FIFO and fair-share examples; users with no jobs excluded; demoted to secondary after experiment | Section 1 measures; Decision 2 |
-| Apply the same checks to every policy | Requirement-by-policy table | Section 3 |
-| Semester II should keep the same narrow question | Same workloads, seeds, metrics, and target; only one policy added | Section 1 |
-| Confirm the trace fields before using it | Checked: see open questions | Section 12 |
-| Presentation: show components and trace one arrival through the priority decision | Architecture, component table, and worked t = 6 h decision | Sections 4 and 5 |
-| Assignment 3: no feedback received | No change needed; earlier responses above still apply | — |
-| Assignment 4: no feedback received | No change needed; earlier responses above still apply | — |
+| Feedback received | Change made | Where | Status |
+|---|---|---|---|
+| The workload is an example, not a documented local case | Evidence separates the published study from the simulated scenario | Section 1 evidence | Done |
+| State assumptions: strict queue, no backfilling, no preemption | Stated for both policies; made "no gap filling" a rule | Section 1 rule 7; Section 2 assumptions | Done |
+| Make the workload repeatable; list Chen's arrivals | Exact burst table; random workloads defined with seeds 1 to 10 | Section 1 | Done |
+| Priority needs explicit normalization and an active-user rule | Rules 1, 2, 5, and 6 with a worked example | Section 1 | Done |
+| C2 count check can hide a missing and a duplicate job | C2 now compares job-ID sets and requires exactly one run per ID | Section 2 | Done |
+| Jain's index needs a worked example and a stated active-user rule | Worked FIFO and fair-share examples; users with no jobs excluded; demoted to secondary after experiment | Section 1 measures; Decision 2 | Done |
+| Apply the same checks to every policy | Requirement-by-policy table | Section 3 | Done |
+| Semester II should keep the same narrow question | Same workloads, seeds, metrics, and target; each change is added as an option and compared with the same checks | Sections 1 and 11 | Done |
+| Confirm the trace fields before using it | Checked: see open questions | Section 12 | Partial: fields confirmed; sample blocked by size (M3) |
+| Presentation: show components and trace one arrival through the priority decision | Architecture, component table, and worked t = 6 h decision | Sections 4 and 5 | Done |
+| Assignment 3: no feedback received | No change needed; earlier responses above still apply | — | — |
+| Assignment 4: no feedback received | No change needed; earlier responses above still apply | — | — |
+| Assignment 5: no feedback received | No change needed; earlier responses above still apply | — | — |
  
-**Unresolved:** no real-cluster data yet; fair-share's heavy-user cost has no limit; gap filling and the GPU cap are untested; T5 showed fair-share can add 12% to total completion time.
+**Unresolved:** no real usage data yet (M3); fair-share's heavy-user cost has no limit; the T5 cost of 12% stays above Q1's time limit (Decision 3, M1); gap filling is tested only in a check script (M2); the GPU limit is not built (M5).
  
 | Open question | Why it matters | Next action |
 |---|---|---|
-| Does gap filling (backfilling) change the result for either policy? | Real schedulers often fill gaps; my results assume they do not | Add gap filling to both policies and rerun the same seeds (future change in Section 11) |
-| Should the heavy user's extra delay have a limit? | Ben's worst slowdown rose from 59 to 90 in one run | Ask reviewers on Monday; consider a cost limit in Q1 |
-| Can I use the public trace? | Generated jobs may not match real use | The [Philly trace README](https://github.com/msr-fiddle/philly-traces) lists `submitted_time`, `user`, and attempts with start time, end time, and GPU list, so the fields fit. Next: download a sample (the full set is 6.6 GB) and convert it |
+| Can a reservation rule remove the T5 cost without hurting light users? | It is the main unresolved risk | M1 |
+| Why does gap filling make light users worse in 5 workloads? | Real schedulers fill gaps by default | M2 |
+| Should the heavy user's extra delay have a limit? | Ben's worst slowdown rose from 59 to 90 in one run | Ask reviewers; consider a cost limit in Q1 |
+| Can I use the public trace? | Generated jobs may not match real use | The [Philly trace README](https://github.com/msr-fiddle/philly-traces) lists `submitted_time`, `user`, and attempts with start time, end time, and GPU list, so the fields fit. Next: download a sample (the full set is 6.6 GB) and convert it (M3) |
  
-**Assistance and reuse:** SimPy is reused as the event engine. I used an AI assistant (Claude) to help draft text, write the simulator, tests, and benchmark, and draw the diagrams; I reviewed the code and results.
+**Assistance and reuse:** SimPy is reused as the event engine. I used an AI assistant (Claude) to help draft text, write the simulator, tests, benchmark, and check scripts, and draw the diagrams; I reviewed the code and results.
  
 ### References
  
 - SchedMD. [Slurm priority, fairshare and fair tree](https://slurm.schedmd.com/SLUG19/Priority_and_Fair_Trees.pdf). 2019. Slurm's default FIFO ordering.
+- SchedMD. [Scheduling configuration guide](https://slurm.schedmd.com/sched_config.html). Slurm documentation. Backfill (gap filling) is loaded by default; without it, jobs start strictly in priority order.
 - SchedMD. [Classic fairshare algorithm](https://slurm.schedmd.com/classic_fair_share.html). Slurm documentation. Fair-share formula F = 2^(−U/S) and usage decay.
 - Jeon, M., et al. [Analysis of large-scale multi-tenant GPU clusters for DNN training workloads](https://www.usenix.org/conference/atc19/presentation/jeon). USENIX ATC, 2019. Measured delays in a shared GPU cluster.
 - Microsoft Research. [Philly traces](https://github.com/msr-fiddle/philly-traces). GitHub repository. Public trace from the Jeon et al. study and its fields.
