@@ -3,11 +3,11 @@
 **Author:** Zihad Patwary  
 **Course:** CSC 59866  
 **Selected project and option:** 04 CAREER: Approximation-First Telemetry for Hyperscale Networked Systems  
-**Current assignment:** 5
+**Current assignment:** 6, final design and continuation plan
 
 ## Progress note
 
-No written feedback arrived on Assignment 4, so I rechecked every earlier item against working code. This version builds the simulator in `fleetsim/`, and the ordinary example now runs end to end: 49.90 ms from 2 of 2 hosts against an exact 50 ms, while averaging reports 475 ms. All 27 tests pass locally and in GitHub Actions. T15 killed the 25 setting threshold grid during a save and with a real `kill -9`, and both resumed byte identical to an uninterrupted run. At 20 million latencies the coordinator answered 256 hosts in 0.12 s against 0.33 s for the exact sort. Sections 4 to 8 now match the code. One finding narrows Section 1: averaging stays accurate when all hosts share one distribution, so the slow small host case comes next. Still open: Alibaba data and a 65 minute grid projection.
+This final version answers the question Assignment 5 left open. A slow small host case, with 0.1 percent of the traffic at 10 times the latency, shows the Section 1 failure at fleet scale: averaging reads 11.9 percent high at 64 hosts and pages falsely in all 5 seeds, while merged DDSketch meets Q5 ([10.11](#1011-t14-the-page-decision-q5-on-two-traffic-shapes)). A numpy sketch builder, proven identical by T16, made the grid 4.8 times faster, so the full 640 setting grid ran in 13.8 minutes and met Q1 to Q3 in the sandbox ([10.14](#1014-full-synthetic-grid-t10-to-t12-q1-to-q3-and-the-error-against-memory-curve)). All 39 tests pass, also in CI. [Section 11](#11-operation-maintenance-and-future-work) adds diagnosis, recovery, the KLL change and Semester II milestones. No new written feedback arrived; earlier items are resolved or deferred in the [feedback record](#feedback-response-record). Still open: real Alibaba data and laptop timing. Next: milestone M1.
 
 ## Contents
 
@@ -71,6 +71,7 @@ This is a distributed systems problem because the hosts are separate machines th
 | Teams page a human when latency, one of four golden signals, is problematic, and the 99th percentile response time is a signal worth watching | [Beyer et al., Google SRE book, Chapter 6](https://sre.google/sre-book/monitoring-distributed-systems/) | Documented for Google's practice. It supports steps 4 and 5 of Figure 1, not my dashboard |
 | An averaged fleet p99 is the number that triggers such a page, as in Figure 1 | My reading of the sources | Assumed |
 | Uneven traffic alone does not make averaging wrong when every host draws from the same latency distribution: on the 25 threshold settings (64 hosts, skew 1) the averaged p99 was within 0.14 percent of the exact value | Simulator run, Section 10.11 | Observed. It narrows the claim above to hosts whose latencies differ, as Host B's do |
+| When one host with 0.1 percent of the traffic is 10 times slower, the averaged p99 is 11.9 percent too high at 64 hosts and 5 of 25 page decisions flip outside the 297 to 303 ms band, while merged DDSketch stays within 0.99 percent and flips none outside the band | Simulator run, Sections 10.11 and 10.14 | Observed on synthetic data. It is the Section 1 failure at fleet scale, and its size shrinks as hosts are added (Figure 9) |
 
 ![Number line from 0 to 1000 milliseconds. Host A's local p99 is 50 ms and Host B's is 900 ms. The dashboard reports 475 ms, which is 425 ms above the exact fleet p99 of 50 ms. A bar below shows Host A has 99.9 percent of requests and Host B has 0.1 percent.](assets/fleet_p99_gap.png)
 
@@ -82,7 +83,9 @@ The scale is fixed in advance so results can be compared. I will simulate 4, 16,
 
 The data comes from two sources. The first is synthetic latencies with heavy tails, where I control the traffic split. The second is real data: one slice of Alibaba's public 2022 microservices trace, which records the response time of each call between services in a production cluster and the container that served it. Each container is treated as a host. One student can do this because it needs one language, an existing open source DDSketch package, and data that is public or generated.
 
-**Semester II scope:** The completed project is a decision guide that says which summary suits which data shape and accuracy target, backed by measurements. It adds the KLL sketch (named for its authors Karnin, Lang and Liberty) and the t digest sketch, one minimal mergeable sketch that I write and validate myself, a simple query layer that answers questions from merged summaries, more hosts with bursty and skewed traffic, and a second dataset.
+**What Semester I delivered.** Implemented and observed: the simulator in `fleetsim/` with all three methods, the exact reference, the protected save, 39 passing tests, the full 640 setting synthetic grid and both threshold grids (Sections 9 and 10). Blocked: the Alibaba loader and every real data result, because the trace is not downloaded (A2). Deferred to Semester II: everything in the next paragraph. Section 10.16 lists each requirement's status.
+
+**Semester II scope:** The completed project is a decision guide that says which summary suits which data shape and accuracy target, backed by measurements. It adds the KLL sketch (named for its authors Karnin, Lang and Liberty) and the t digest sketch, one minimal mergeable sketch that I write and validate myself, a simple query layer that answers questions from merged summaries, more hosts with bursty and skewed traffic, and a second dataset. Section 11.9 turns this into milestones with dependencies and completion evidence.
 
 **Exclusions:** The NSF project has four research thrusts. My work sits inside the first, mergeable summaries that track their own error, and in Semester II part of the second, answering queries from summaries. I exclude the third and fourth thrusts, learned compression for long term storage and the engine that turns accuracy and cost goals into settings. I also exclude real network deployment, security monitoring and failure spread across services. I make no claim of true hyperscale: scale is simulated by splitting data across hosts, and the results will say so.
 
@@ -105,23 +108,25 @@ The system is a simulator. Its user is me, or anyone repeating the study, acting
 
 ### Requirements
 
-| ID | Required behavior and conditions | Acceptance check | Design and test reference |
+The last column ends with each requirement's status after Assignment 6: proposed, implemented, observed, blocked or deferred. Section 10.16 traces each one to its evidence.
+
+| ID | Required behavior and conditions | Acceptance check | Design, test and status |
 |---|---|---|---|
-| F1 | Given latencies, a host count H and a traffic skew, the simulator assigns every request to exactly one host and reports each host's request count. With Alibaba data, a host is one serving container and the split comes from the data | Synthetic: 1,000,000 latencies, H = 16, skew 1. Host counts must sum to 1,000,000 and each host's share must be within 0.1 percentage points of its target share. Alibaba: host counts must equal the row counts per container after filtering | Partitioner assigns host IDs and counts requests per host. T1: 1,000,000 latencies, 16 hosts, check sum and shares. Planned |
-| F2 | Each host builds its summary from its own requests only. The three candidate summaries (local p99, uniform sample, DDSketch) stay within the memory budget. The full list of latencies is the exact scoring reference and is exempt from the budget, as Section 3 states | Give the summary builder one host's partition and confirm it never receives another host's data. Measure each candidate summary at all four budgets and confirm none exceeds its budget | Host builder gets one host's data and a byte budget. T2: the three candidate summaries at all four budgets stay within budget, and the exact reference is not budgeted. Planned |
-| F3 | The coordinator combines the host summaries and answers a fleet quantile q for q = 0.5, 0.9, 0.99 and 0.999. Every answer lists how many hosts and how many requests it covers | Run the ordinary example below and check the returned estimate, host count and request count | Coordinator merges summaries and adds coverage. T3: two host example returns 49.5 to 50.5 ms (49.90 ms in Section 5.2) and 2 of 2 hosts. Planned |
-| F4 | For every run the simulator computes the exact quantile, the estimate and the relative error, and writes one result row per setting, method and quantile with the dataset, host count, skew, budget and random seed (Section 6.1) | For one quantile, a grid of 2 host counts × 2 budgets × 2 seeds, with 3 methods each, must produce 24 rows. Running the same settings and seeds again must produce identical rows | Scorer builds 12 rows per setting and the run controller saves them. T4: 8 settings give 24 rows per quantile, identical on rerun. Planned |
-| F5 | The data loader turns raw Alibaba rows into latencies and reports how many rows it dropped and why | On a sample file, the counts of kept rows and dropped rows (negative times, missing container, wrong call type) must add up to the total rows read | Alibaba loader keeps positive times and counts drops by reason. T5: kept plus dropped equals rows read. Planned |
-| C1 | Merging the same host summaries in any order or grouping gives the same merged summary. If a method's merge is documented as lossless, the merged summary must also equal one built from all the data at once | Merge 16 host summaries in three shuffled orders, as a chain and as a pairwise tree, and compare their contents exactly. First planned case: DDSketch with no bin limit, comparing bin counts | Merge step adds bin counts. T6: 16 sketches merged in any order give identical bins. Planned |
-| C2 | No request is lost or counted twice. The merged request count equals the sum of the counts of the hosts it covers, even when a host resends its report or sends a second, different one | Compare the merged count with the per host counts. Resend Host B's identical summary: it is acknowledged as already accepted and nothing changes. Send a different summary for Host B: it is rejected as a duplicate host. The count is unchanged in both cases | Coordinator keeps one accepted digest per host (Section 7.1). T7: resend and conflicting report, count stays 1,000 and p99 within 1 percent of 10 ms. Planned |
-| C3 | The simulator never reports a partial fleet answer as complete. If summaries are missing, the answer states the hosts and requests covered. With no summaries, it returns an error and no number | Drop host 3 of 16 and confirm the answer says 15 of 16 hosts and the matching request count. Drop all hosts and confirm an error | Coordinator checks received hosts against the expected list. T8: drop host 3 of 16 and expect "15 of 16 hosts". Planned |
-| C4 | When a summary method documents a relative error bound α and its settings keep that bound in force, every fleet answer it gives is within α of the exact value. An answer outside a documented bound is a defect, not an accuracy result | First planned case, DDSketch with α = 0.01 and no bin limit: run the ordinary example and 100 random synthetic streams. Compare against the bound check reference (the package's rank), not the scoring reference. Any estimate more than 1 percent from it fails, and the result row records which reference was used | Scorer flags answers outside α and labels the reference. T9: DDSketch at α = 0.01 stays within 1 percent on 100 random streams. Planned |
-| C5 | Results survive an interrupted run. Every setting's rows are saved completely once or not at all, and resuming an interrupted grid gives the same results as an uninterrupted run, with no lost, repeated or partial rows | Kill the run after one setting's file is written and before it is committed, rerun, and compare with an uninterrupted run byte for byte. Also kill it by hand at a random point | Run controller writes each setting to a temporary file and renames it (Section 7.3). T15: threshold grid killed at setting 12, 300 rows, identical. Planned |
-| Q1 | Accuracy, proposed: with 64 hosts, skew 1, 8 KiB per host and 10,000,000 synthetic requests, at least one summary method gives a merged fleet p99 with a relative error of at most 1 percent in each of 5 seeds. Section 3 selects merged DDSketch as the method expected to meet it | Run the setting with seeds 1 to 5 and record the largest relative error. A run that crashes or gives no answer counts as a miss | Scorer reports p99 relative error. T10: 64 hosts, 8 KiB, 5 seeds. Target only |
-| Q2 | Memory, proposed: in the Q1 setting, all host summaries together use at most 1 percent of the bytes needed to store every latency | Add the summary bytes across hosts and divide by 8 × N. By my arithmetic the target needs 64 × 8 KiB = 512 KiB against 80 MB, or about 0.7 percent | Summaries report counted bytes. T11: total bytes at most 1 percent of 80 MB. Target only |
-| Q3 | Run time, proposed: the full synthetic grid below finishes within 30 minutes on my laptop | Time one full run of the grid from start to final result file. If the run is interrupted and resumed, add up the time of every session (Section 10.5) | Run script times the whole grid. T12: all 640 settings under 30 minutes. Target only |
-| Q4 | Answer speed, proposed: with 256 hosts at 32 KiB each, the coordinator combines every summary and returns the fleet p99 in under 1 second on my laptop | Time from the first submitted summary to the returned answer, so every merge is counted, 10 times. Every run must finish in under 1 second. Repeat with twice the synthetic traffic to confirm the time does not depend on the number of requests | Coordinator times each merge. T13: 256 hosts at 32 KiB, 10 runs, each under 1 second. Target only |
-| Q5 | Page decision, proposed before testing: the on call engineer is paged when the fleet p99 is above 300 ms. With 64 hosts, skew 1 and 8 KiB per host, on the five threshold cases below (exact fleet p99 of 240, 295, 300, 305 and 360 ms), a method meets Q5 when its estimate gives the same page or no page decision as the exact p99 in every case outside the band 297 to 303 ms, in each of 5 seeds. Inside the band a flip is counted and reported, not failed | For every method, case and seed, record the estimate, its relative error, its summary bytes and whether its decision matches the exact one. Count the flips | Scorer compares each estimate and the exact p99 with the 300 ms threshold. T14: five threshold cases, 5 seeds, every method. Target only |
+| F1 | Given latencies, a host count H and a traffic skew, the simulator assigns every request to exactly one host and reports each host's request count. With Alibaba data, a host is one serving container and the split comes from the data | Synthetic: 1,000,000 latencies, H = 16, skew 1. Host counts must sum to 1,000,000 and each host's share must be within 0.1 percentage points of its target share. Alibaba: host counts must equal the row counts per container after filtering | Partitioner assigns host IDs and counts requests per host. T1: 1,000,000 latencies, 16 hosts, check sum and shares. Implemented and observed for synthetic data (T1, T17). Blocked for Alibaba data |
+| F2 | Each host builds its summary from its own requests only. The three candidate summaries (local p99, uniform sample, DDSketch) stay within the memory budget. The full list of latencies is the exact scoring reference and is exempt from the budget, as Section 3 states | Give the summary builder one host's partition and confirm it never receives another host's data. Measure each candidate summary at all four budgets and confirm none exceeds its budget | Host builder gets one host's data and a byte budget. T2: the three candidate summaries at all four budgets stay within budget, and the exact reference is not budgeted. Implemented and observed (T2, T16) |
+| F3 | The coordinator combines the host summaries and answers a fleet quantile q for q = 0.5, 0.9, 0.99 and 0.999. Every answer lists how many hosts and how many requests it covers | Run the ordinary example below and check the returned estimate, host count and request count | Coordinator merges summaries and adds coverage. T3: two host example returns 49.5 to 50.5 ms (49.90 ms in Section 5.2) and 2 of 2 hosts. Implemented and observed: 49.902961 ms (T3) |
+| F4 | For every run the simulator computes the exact quantile, the estimate and the relative error, and writes one result row per setting, method and quantile with the dataset, host count, skew, budget and random seed (Section 6.1) | For one quantile, a grid of 2 host counts × 2 budgets × 2 seeds, with 3 methods each, must produce 24 rows. Running the same settings and seeds again must produce identical rows | Scorer builds 12 rows per setting and the run controller saves them. T4: 8 settings give 24 rows per quantile, identical on rerun. Implemented and observed (T4) |
+| F5 | The data loader turns raw Alibaba rows into latencies and reports how many rows it dropped and why | On a sample file, the counts of kept rows and dropped rows (negative times, missing container, wrong call type) must add up to the total rows read | Alibaba loader keeps positive times and counts drops by reason. T5: kept plus dropped equals rows read. Blocked: no trace file. Semester II milestone M1 |
+| C1 | Merging the same host summaries in any order or grouping gives the same merged summary. If a method's merge is documented as lossless, the merged summary must also equal one built from all the data at once | Merge 16 host summaries in three shuffled orders, as a chain and as a pairwise tree, and compare their contents exactly. First planned case: DDSketch with no bin limit, comparing bin counts | Merge step adds bin counts. T6: 16 sketches merged in any order give identical bins. Implemented and observed (T6) |
+| C2 | No request is lost or counted twice. The merged request count equals the sum of the counts of the hosts it covers, even when a host resends its report or sends a second, different one | Compare the merged count with the per host counts. Resend Host B's identical summary: it is acknowledged as already accepted and nothing changes. Send a different summary for Host B: it is rejected as a duplicate host. The count is unchanged in both cases | Coordinator keeps one accepted digest per host (Section 7.1). T7: resend and conflicting report, count stays 1,000 and p99 within 1 percent of 10 ms. Implemented and observed (T7) |
+| C3 | The simulator never reports a partial fleet answer as complete. If summaries are missing, the answer states the hosts and requests covered. With no summaries, it returns an error and no number | Drop host 3 of 16 and confirm the answer says 15 of 16 hosts and the matching request count. Drop all hosts and confirm an error | Coordinator checks received hosts against the expected list. T8: drop host 3 of 16 and expect "15 of 16 hosts". Implemented and observed (T8) |
+| C4 | When a summary method documents a relative error bound α and its settings keep that bound in force, every fleet answer it gives is within α of the exact value. An answer outside a documented bound is a defect, not an accuracy result | First planned case, DDSketch with α = 0.01 and no bin limit: run the ordinary example and 100 random synthetic streams. Compare against the bound check reference (the package's rank), not the scoring reference. Any estimate more than 1 percent from it fails, and the result row records which reference was used | Scorer flags answers outside α and labels the reference. T9: DDSketch at α = 0.01 stays within 1 percent on 100 random streams. Implemented and observed (T9, and every DDSketch row of the full grid) |
+| C5 | Results survive an interrupted run. Every setting's rows are saved completely once or not at all, and resuming an interrupted grid gives the same results as an uninterrupted run, with no lost, repeated or partial rows | Kill the run after one setting's file is written and before it is committed, rerun, and compare with an uninterrupted run byte for byte. Also kill it by hand at a random point | Run controller writes each setting to a temporary file and renames it (Section 7.3). T15: threshold grid killed at setting 12, 300 rows, identical. Implemented and observed (T15) |
+| Q1 | Accuracy, proposed: with 64 hosts, skew 1, 8 KiB per host and 10,000,000 synthetic requests, at least one summary method gives a merged fleet p99 with a relative error of at most 1 percent in each of 5 seeds. Section 3 selects merged DDSketch as the method expected to meet it | Run the setting with seeds 1 to 5 and record the largest relative error. A run that crashes or gives no answer counts as a miss | Scorer reports p99 relative error. T10: 64 hosts, 8 KiB, 5 seeds. Observed on synthetic data, Section 10.14 |
+| Q2 | Memory, proposed: in the Q1 setting, all host summaries together use at most 1 percent of the bytes needed to store every latency | Add the summary bytes across hosts and divide by 8 × N. By my arithmetic the target needs 64 × 8 KiB = 512 KiB against 80 MB, or about 0.7 percent | Summaries report counted bytes. T11: total bytes at most 1 percent of 80 MB. Observed, Section 10.14 |
+| Q3 | Run time, proposed: the full synthetic grid below finishes within 30 minutes on my laptop | Time one full run of the grid from start to final result file. If the run is interrupted and resumed, add up the time of every session (Section 10.5) | Run script times the whole grid. T12: all 640 settings under 30 minutes. Observed in the sandbox, not on my laptop, Section 10.14 |
+| Q4 | Answer speed, proposed: with 256 hosts at 32 KiB each, the coordinator combines every summary and returns the fleet p99 in under 1 second on my laptop | Time from the first submitted summary to the returned answer, so every merge is counted, 10 times. Every run must finish in under 1 second. Repeat with twice the synthetic traffic to confirm the time does not depend on the number of requests | Coordinator times each merge. T13: 256 hosts at 32 KiB, 10 runs, each under 1 second. Observed in the sandbox, not on my laptop, Section 10.10 |
+| Q5 | Page decision, proposed before testing: the on call engineer is paged when the fleet p99 is above 300 ms. With 64 hosts, skew 1 and 8 KiB per host, on the five threshold cases below (exact fleet p99 of 240, 295, 300, 305 and 360 ms), a method meets Q5 when its estimate gives the same page or no page decision as the exact p99 in every case outside the band 297 to 303 ms, in each of 5 seeds. Inside the band a flip is counted and reported, not failed | For every method, case and seed, record the estimate, its relative error, its summary bytes and whether its decision matches the exact one. Count the flips | Scorer compares each estimate and the exact p99 with the 300 ms threshold. T14: five threshold cases, 5 seeds, every method. Observed for both traffic shapes, Section 10.11 |
 
 ### Why each requirement matters
 
@@ -165,14 +170,14 @@ These settings answer how many hosts I simulate and how much memory I test.
 |---|---|---|
 | Simulated hosts | 4, 16, 64, 256 | Shows how error changes as more summaries are merged. 256 hosts still fit in one program on a laptop |
 | Memory per host | 512 bytes, 2 KiB, 8 KiB, 32 KiB. That is 64, 256, 1,024 or 4,096 sampled values, or 32, 128, 512 or 2,048 DDSketch bins | Four times apart, so the curve of error against memory has enough points |
-| Traffic skew | 0 (even), 1, 2, and a slow small host case: one host with 0.1 percent of traffic and much slower latencies, as in Section 1 | Averaging should do well when traffic is even and badly when it is skewed |
+| Traffic skew | 0 (even), 1, 2, and a slow small host case: the last host gets 0.1 percent of the requests and its latencies are multiplied by 10, while the other hosts split the rest evenly, as Host B in Section 1. The factor of 10 was fixed in Assignment 6 when the case was built | Averaging should do well when traffic is even and badly when one host's latencies differ. Assignment 5 found it also does well under skew alone when hosts share one distribution (Section 10.11) |
 | Synthetic data | 10,000,000 latencies from a lognormal distribution and from a Pareto distribution, which both have long right tails | Two tail shapes, generated with fixed seeds |
 | Real data | One 3 minute file of the Alibaba 2022 call graph table, using calls to one busy microservice, with containers as hosts. If its containers carry nearly equal traffic, the same real latencies are also split with the synthetic skews | Real latency values, plus a natural host split if the data has one |
 | Quantiles | 0.5, 0.9, 0.99, 0.999 | p99 is the focus. The others show where each method breaks |
 | Seeds | 1 to 5 | Sampling and synthetic data are random, so each result is repeated |
 | Threshold cases (Q5) | 10,000,000 lognormal latencies, each multiplied by one constant so the exact fleet p99 is 240, 295, 300, 305 or 360 ms, with 64 hosts, skew 1 and 8 KiB per host. Multiplying every latency by the same number keeps their order, so the exact p99 lands on the target | Tests below, near and above the 300 ms threshold whether a method's error changes the page decision |
 
-The synthetic grid is 4 host counts × 4 budgets × 4 skew cases × 2 distributions × 5 seeds = 640 runs, each scored for every method and quantile. The threshold cases add 5 targets × 5 seeds = 25 runs outside that grid.
+The synthetic grid is 4 host counts × 4 budgets × 4 skew cases × 2 distributions × 5 seeds = 640 runs, each scored for every method and quantile. The threshold cases add 5 targets × 5 seeds = 25 runs outside that grid, and Assignment 6 repeated them with the slow small host as a second set of 25 (Section 10.11).
 
 ### Inputs and outputs
 
@@ -249,6 +254,8 @@ Each cell says whether the approach can meet the requirement and what the claim 
 | Q5: same page decision as the exact p99 outside 297 to 303 ms | Fails: it pages at 475 ms when the exact value is 50 ms (ordinary example) | Unlikely at 295 and 305 ms, since about 10 tail values per host probably give more noise than the 1.7 percent margin (judgment, to be measured) | Depends on whether a bucket edge falls near 300 ms (judgment) | Expected, since an error within 1 percent cannot flip the decision outside the band (arithmetic from Q1 and C4) |
 | Effort in six weeks | Smallest | Small | Small, but the bucket edges are a design choice of their own | Moderate, since the package exists but the bin limit needs care |
 
+**Judgments checked against measurements in Semester I.** Several cells above were judgments. The measurements in Section 10 settled them: merged DDSketch met Q1, Q2 and Q5 at 8 KiB and Q4 at 32 KiB; the uniform sample stayed above 1 percent at 8 KiB in some settings and flipped one page decision at 295 ms; averaging failed Q5 only when hosts' latencies differed; and the fixed bucket histogram was not built. The cells keep their original wording so the reasoning at selection time stays visible.
+
 A second, smaller choice is how to simulate hosts. Hosts can be objects inside one program, or separate operating system processes that send serialized summaries to a coordinator. Separate processes would measure the real size of a sent summary and make host isolation (F2) automatic, at the cost of setup and slower runs at 256 hosts. Objects in one program are simpler and meet every requirement above if summary sizes are counted as defined in Section 2.
 
 ### Selected solution
@@ -259,7 +266,7 @@ A second, smaller choice is how to simulate hosts. Hosts can be objects inside o
 
 1. **It is the only option expected to meet Q1 and Q5.** At 8 KiB the sketch has 512 bins, more than the 461 that α = 0.01 needs, so its error bound is in force. Experiment F1 measured at most 0.99 percent p99 error at 8 KiB across 10 runs (Section 9).
 2. **It meets C1 and C2 by construction.** Merging adds bin counts, so order and grouping do not matter and counts are never lost. F1 found identical bins for five merge orders at every budget.
-3. **The baselines stay because their failure is part of the result.** The decision guide planned for Semester II has to show where averaging and sampling break, not only that DDSketch works. Averaging already fails C2 and the ordinary example, though Section 10.11 found it accurate when every host shares one latency distribution.
+3. **The baselines stay because their failure is part of the result.** The decision guide planned for Semester II has to show where averaging and sampling break, not only that DDSketch works. Averaging already fails C2 and the ordinary example. Section 10.11 found it accurate when every host shares one latency distribution and 11.9 percent too high, with 5 false pages, when one small host is slow.
 4. **The fixed bucket histogram is left out of the six week build.** A DDSketch is itself a histogram with fixed bucket edges, spaced by α instead of chosen by hand. Adding a Prometheus style histogram would mostly test my choice of edges, which does not answer the central question. It returns as a Semester II candidate if time allows.
 
 **What this costs:** at 512 bytes and 2 KiB the error bound is 14.3 and 3.6 percent instead of 1 percent, so those budgets show the memory curve but cannot meet Q1. Every host in a run must use the same α, which becomes a checked rule in the Section 5 contract.
@@ -285,6 +292,7 @@ A second, smaller choice is how to simulate hosts. Hosts can be objects inside o
 | Reasons | A side check (Section 9) found that the package's serialized format decodes into a sketch without its bin cap, and merging that into a capped sketch fails with an error at all four budgets. B and C would need my own encoder before any experiment can run. A is the shortest path to the walking skeleton in Section 9, and C1 to C4 are about what a summary can represent, which A tests fully (assumption A1) |
 | Consequences | Isolation is enforced by code structure and a review, not by the operating system, so T2 must check that a host builder never receives another host's rows. Summary size is computed, not measured on a wire. There is no parallelism, which puts Q3 at risk: F1 took about 0.36 seconds per million latencies on my laptop, so the 10 million latency grid could need about 38 minutes |
 | Reconsider if | The first full grid run misses Q3, in which case B with a small encoder of my own is the fallback; or Semester II adds network delay or late reports, which need real messages |
+| Outcome after Assignment 6 | Kept. The Q3 risk was removed without processes: building each sketch from numpy bin counts made the grid about 4.8 times faster with identical bins (Section 10.13), and the full grid took under 30 minutes in the sandbox (Section 10.14). Processes stay as optional milestone M8 |
 
 ## 4 Architectural design
 
@@ -314,11 +322,11 @@ The system is one Python program that plays every part of the fleet: the data, t
 
 ### 4.3 What I build, reuse or simulate
 
-| Kind | Items | Why | Status after Assignment 5 |
+| Kind | Items | Why | Status after Assignment 6 |
 |---|---|---|---|
-| Build | Run controller with the protected save, synthetic data source, partitioner, host builder wrapper with the digest, coordinator checks, exact reference, scorer, averaging and sampling baselines | These parts carry the requirements: coverage, resend and duplicate detection, safe saving, scoring and the page decision exist in no package | Built in `fleetsim/` and tested (Sections 9.6 and 10) |
-| Build | Alibaba loader and HostMap | Real latencies (F5) | Blocked: the trace is not downloaded |
-| Build | The slow small host skew case of Section 2 | The case where averaging is expected to fail | Incomplete: not built yet |
+| Build | Run controller with the protected save, synthetic data source, partitioner, host builder wrapper with the digest, coordinator checks, exact reference, scorer, averaging and sampling baselines | These parts carry the requirements: coverage, resend and duplicate detection, safe saving, scoring and the page decision exist in no package | Implemented in `fleetsim/` and observed in tests (Sections 9.6 and 10) |
+| Build | Alibaba loader and HostMap | Real latencies (F5) | Blocked: the trace is not downloaded. Semester II milestone M1 |
+| Build | The slow small host skew case of Section 2 | The case where averaging is expected to fail | Implemented in Assignment 6 as skew `slow_small` in `fleetsim/partition.py`, observed in T17 and Section 10.11 |
 | Reuse | `ddsketch` 3.0.1 for the sketch and its merge, `numpy` for data generation and sorting, the Alibaba 2022 trace for real latencies | Writing my own DDSketch would add a source of bugs without answering the question. A4 is checked by T6 and T9, and F1 already exercised merge and the bin cap | ddsketch and numpy in use. The trace is not used yet |
 | Simulate | Hosts are objects and the network is a function call. Failures come from the fault plan (Section 6.1): a host failure is an envelope withheld, a lost reply is the same envelope sent again, a conflicting report is a second envelope with different content, a late report is one delivered after close, and a crash is the controller stopping itself between writing and committing a result file | The question is what a summary can represent (A1). Real machines and network timing are out of scope (Section 1) | Built as designed. The fault plan is read from the grid file, and a crash comes from the `--fault` option or a real `kill -9` |
 
@@ -447,7 +455,9 @@ The digest is checked before the duplicate test so that a host cannot pass a dif
 - **Lowest uncollapsed bin.** The value of the lowest occupied bin, or of the next bin up once the store has collapsed, since a collapsed lowest bin also holds everything below it.
 - **Errors keep their coverage fields.** `NO_SUMMARIES` lists every expected host as missing, so the result row still says what was expected.
 
-**Still being worked out:** whether a missing host should be retried before `close()` instead of the answer being labeled partial at once. In the simulator the fault plan decides, so the question matters only for a real deployment.
+**Reconciled with the code in Assignment 6:** nothing in the contract changed. The host builder now fills the same sketch faster (Section 7.2), so envelopes, digests and outcomes are unchanged, which T16 and the identical threshold grid confirm.
+
+**Deferred:** whether a missing host should be retried before `close()` instead of the answer being labeled partial at once. In the simulator the fault plan decides, so the question matters only for a real deployment, which milestone M8 would add.
 
 ## 6 Data structure design
 
@@ -463,7 +473,7 @@ This section names every record the simulator creates, what each field holds, wh
 | `dataset`, `dist` | "synthetic", "alibaba" or "ordinary_example"; "lognormal", "pareto", "alibaba" or "fixture" | "ordinary_example", "fixture" |
 | `N` | Integer > 0, total latencies in the setting. Empty for Alibaba, where the count comes from the file after filtering | 1,001,000 |
 | `H` | Integer, one of 2 (fixtures), 4, 16, 64, 256 | 2 |
-| `skew` | Float 0, 1 or 2, or "slow_small", or "fixture" | "fixture" |
+| `skew` | Float 0, 1 or 2, or "slow_small" (implemented in Assignment 6: host H − 1 gets 0.1 percent of requests at 10 times the latency), or "fixture" | "fixture" |
 | `budget_bytes` | Integer, one of 512, 2,048, 8,192, 32,768 | 8,192 |
 | `seed` | Integer, 1 to 5 (0 for fixtures) | 0 |
 | `target_p99_ms` | Float, one of 240, 295, 300, 305, 360 for the Q5 threshold cases, empty otherwise. When set, every latency is multiplied by one constant so the exact p99 equals it (Section 2) | Empty. A threshold case looks like 295 |
@@ -689,9 +699,16 @@ function run_setting(setting) -> list of 12 result rows:
         parts = the fixture's fixed host partitions;  data = all parts pooled
     else:
         data = data_source.synthetic(setting.dist, setting.N, setting.seed)
-        if setting.target_p99_ms is set:                                   # Q5 threshold cases
-            data = data * (setting.target_p99_ms / nearest_rank(data, 0.99))   # order kept
-        parts, ledger = partitioner.split(data, setting.H, setting.skew, setting.seed)
+        if setting.skew == "slow_small":                                   # added in Assignment 6
+            parts, ledger = partitioner.split(data, setting.H, "slow_small", setting.seed)
+            data = all parts pooled                  # host H - 1 holds 0.1 % of requests, x 10
+            if setting.target_p99_ms is set:         # scale after the slow host changed the data
+                f = setting.target_p99_ms / nearest_rank(data, 0.99)
+                data = data * f;  parts = [p * f for p in parts]
+        else:
+            if setting.target_p99_ms is set:                               # Q5 threshold cases
+                data = data * (setting.target_p99_ms / nearest_rank(data, 0.99))   # order kept
+            parts, ledger = partitioner.split(data, setting.H, setting.skew, setting.seed)
     exact     = {q: nearest_rank(data, q) for q in QUANTILES}              # scoring reference
     bound_ref = {q: package_rank(data, q) for q in QUANTILES}              # bound check reference
     plan = parse(setting.fault_plan)      # sets drop, lose_reply, deliver_late and a map alter
@@ -721,6 +738,23 @@ function run_setting(setting) -> list of 12 result rows:
 ```
 
 Assignment 5 replaced the three helpers the Assignment 4 version left undefined (`envelopes_in_delivery_order`, `late_envelopes` and `delivered`) with the explicit loop the code in [fleetsim/runner.py](fleetsim/runner.py) uses. `alter(1, requests, 2000)` repeats Host B's 1,000 latencies to 2,000 values, which gives the 1,960 × 100 ms and 40 × 900 ms of T7.
+
+**Host builder, changed in Assignment 6.** Assignment 5 added each latency to its sketch one at a time, which was most of the 6.1 seconds per setting (Section 9.4). The builder now computes every bin key at once and adds each distinct key once with its count:
+
+```text
+function build_ddsketch(values, alpha, bin_cap):              # fleetsim/hosts.py
+    sketch = new capped DDSketch(alpha, bin_cap)
+    keys = ceil(log_gamma(v)) + offset for every value v, computed with numpy
+    for every v within 1e-9 of a bin edge:                    # numpy's log may differ in the last bit
+        key of v = sketch.mapping.key(v)                      # the package's own rule decides
+    for each distinct key k, in ascending order, holding c values:
+        sketch.store.add(k, c)                                # the package's capped store
+    sketch.count = number of values
+    sketch.min = smallest value;  sketch.max = largest value
+    return sketch
+```
+
+The capped store keeps the window of bins that ends at the largest key and folds everything below into its lowest bin, whatever order the keys arrive in, so the result has the same bins as the one at a time builder. T16 checks this bin for bin, digest for digest and quantile for quantile at all four budgets, and the 25 setting threshold grid gave all 300 rows identical to Assignment 5's (Section 10.13). The one at a time builder is kept in the code as the reference T16 compares against.
 
 ### 7.3 Protected save and resume
 
@@ -875,7 +909,7 @@ The folder listings, run log counts and comparison output are in [evidence/a5_cr
 
 The first goal is still a walking skeleton: the ordinary example passing end to end through every part in Figure 4, with one method and two hosts, before anything is scaled up. Assignment 4 adds the dependencies between steps and two new steps, the retry rule and the protected save, which come from Sections 6 and 7. Each step ends with a check that must pass before the next starts.
 
-| Step | Build | Depends on | Done when | Tests | Status after Assignment 5 |
+| Step | Build | Depends on | Done when | Tests | Status after Assignment 6 |
 |---|---|---|---|---|---|
 | 1 | Synthetic data source, partitioner with host ledger, exact reference with both rank conventions | numpy | 1,000,000 latencies over 16 hosts sum correctly and the ordinary example's exact p99 is 50 ms | T1 | Built. T1 passes |
 | 2 | Host builder for DDSketch with the Decision 1 settings, the envelope and its digest | Step 1, ddsketch 3.0.1 | Every sketch stays within its bin cap at all four budgets, and the ordinary example digests are `312c07e9e5c0` and `c7b6023ff119` | T2 | Built. T2 passes and both digests match the desk check |
@@ -883,10 +917,10 @@ The first goal is still a walking skeleton: the ordinary example passing end to 
 | 4 | Scorer and the ResultRow of Section 6.1 | Steps 1 and 3 | The ordinary example writes 12 rows, including 49.90 ms, 0.19 percent, no page | T3, T4 | Built. T3 and T4 pass |
 | 5 | Protected save, resume, grid.lock and runner.pid (Section 7.3), and the fault plan hooks | Step 4 | T15 passes on the threshold grid | T15 | Built. T15 passes on the threshold grid and in CI on a small grid |
 | 6 | Averaging and uniform sample baselines | Steps 1 and 4 | The ordinary example gives 475 ms for averaging, with `c2_capable` false | T3 | Built |
-| 7 | Run controller over the full grid, with timing | Steps 5 and 6 | Grid finishes, or Q3 is reported as missed with the measured time | T12 | Partly: the 25 setting threshold grid runs and is timed. The 640 setting grid file is not written yet, and the slow small host case is not built |
-| 8 | Alibaba loader and HostMap, after the A2 count check | Step 1, the downloaded file | Kept plus dropped rows equal rows read | T5 | Blocked on the download |
+| 7 | Run controller over the full grid, with timing | Steps 5 and 6 | Grid finishes, or Q3 is reported as missed with the measured time | T12 | Implemented and observed: the slow small host case, the faster builder and the 640 setting grid file ([config/full_grid.json](config/full_grid.json)), run and timed in Section 10.14 |
+| 8 | Alibaba loader and HostMap, after the A2 count check | Step 1, the downloaded file | Kept plus dropped rows equal rows read | T5 | Blocked on the download. Deferred to Semester II milestone M1 |
 
-Steps 1 to 5 are the skeleton, and step 5 moved ahead of the baselines because the Assignment 5 demonstration (Section 8.3) needs it. The Alibaba loader stays last because it depends on a download and on A2, and nothing before it needs real data. Assignment 5 completed steps 1 to 6, so the walking skeleton now runs end to end (Section 9.6).
+Steps 1 to 5 are the skeleton, and step 5 moved ahead of the baselines because the Assignment 5 demonstration (Section 8.3) needs it. The Alibaba loader stays last because it depends on a download and on A2, and nothing before it needs real data. Assignment 5 completed steps 1 to 6, so the walking skeleton runs end to end (Section 9.6). Assignment 6 completed step 7. Step 8 is the only one left, and it is the first Semester II milestone.
 
 ### 9.2 Feasibility experiment F1: DDSketch at the two smallest budgets
 
@@ -938,6 +972,8 @@ On my MacBook Air, F1 built and merged 70 sets of 64 host sketches from 1,000,00
 
 **Observed in Assignment 5.** The 25 setting threshold grid, 10,000,000 latencies and all three methods per setting, ran in 153 seconds in run A of the T15 demonstration ([timing.csv](evidence/a5_threshold_grid/timing.csv)), about 6.1 seconds per setting, in a Linux sandbox with 2 virtual CPUs (Intel Xeon at 2.1 GHz), Python 3.13.18 and numpy 2.5.5. Building the 64 DDSketches one value at a time is most of that time. At the same rate the 640 setting grid would take about 640 × 6.1 ≈ 3,900 seconds, or 65 minutes, against the 30 minute target, worse than the earlier 38 minute projection because it now counts the sample, the sort and the averaging baseline too. This is still a projection, on a different machine from my laptop. Section 10.12 lists the response.
 
+**Observed in Assignment 6.** The numpy builder (Section 7.2) brought the same threshold grid down to 32 seconds, 1.28 seconds per setting, with identical rows (Section 10.13). The full 640 setting grid then ran in 826 seconds, 13.8 minutes, in one process in the same kind of sandbox, against the 30 minute Q3 target (Section 10.14). The laptop timing is still to be done.
+
 ### 9.5 Desk check of the Section 7 algorithms
 
 Script [experiments/desk_check_a4.py](experiments/desk_check_a4.py) is a short, throwaway prototype of the coordinator and the protected save, written only to check that the pseudocode in Section 7 is implementable and that its examples are right. Output is in [evidence/desk_check_a4.txt](evidence/desk_check_a4.txt), run in a Linux sandbox with Python 3.13, numpy 2.5.5 and ddsketch 3.0.1, in a few seconds.
@@ -975,13 +1011,16 @@ Script [experiments/desk_check_a4.py](experiments/desk_check_a4.py) is a short, 
 
 | Status | Parts |
 |---|---|
-| Built | All seven parts of Figure 4 for synthetic data and the two fixtures, as the `fleetsim` package (about 900 lines), the command line entry point `run_grid.py`, 27 tests, the Q4 benchmark, the T15 demonstration script and the CI workflow |
+| Built | All seven parts of Figure 4 for synthetic data and the two fixtures, as the `fleetsim` package (about 950 lines), the command line entry point `run_grid.py`, 39 tests, the Q4 benchmark, the T15 demonstration script and the CI workflow. Assignment 6 added the slow small host case, the numpy host builder and the full grid file |
 | Reused | `ddsketch` 3.0.1 for the sketch and merge, `numpy` for data, sorting and the sample, `pytest` for tests, GitHub Actions for CI |
 | Simulated | Hosts are objects in one process and delivery is a function call. Lost replies, resends, conflicting reports, dropped and late hosts come from the fault plan in the grid file. A crash comes from `--fault kill_before_commit=k` or a real `kill -9` |
-| Incomplete | The slow small host skew case, the 640 setting grid file and its timing (Q3), and the Q1, Q2 and Q5 runs on unscaled and Pareto data. The threshold grid gives a first Q5 result (Section 10.11) |
-| Blocked | The Alibaba loader, HostMap and T5, because the trace is not downloaded (A2) |
+| Completed in Assignment 6 | The slow small host case, the 640 setting grid and its timing (Q3), and the Q1, Q2 and Q5 judgments (Sections 10.11 and 10.14) |
+| Deferred to Semester II | KLL, t digest, my own sketch, the query layer, bursty traffic and hosts as processes (Section 11.9) |
+| Blocked | The Alibaba loader, HostMap and T5, because the trace is not downloaded (A2). Milestone M1 |
 
-**Reconciled with Sections 4 to 8.** Writing the code changed six things in the design, each marked in its section: the sample quantile read and the bound rule for partial answers (5.2), `merge_seconds` moving to timing.csv (6.1, 6.3), the explicit delivery loop (7.2), the dirty hash and the renamed results.csv (7.3), and the missing `.gitignore` (8.2). No component, record or error code exists in the code without a matching entry in Sections 5 to 8.
+**Reconciled with Sections 4 to 8 in Assignment 6.** Two code changes, each marked in its section: the slow small host in the partitioner and the setting loader (Sections 2, 6.1 and 7.2) and the numpy host builder (Section 7.2). Neither changed a record, interface or error code. Sections 4.3, 5.2 and 9.1 carry the new statuses.
+
+**Reconciled with Sections 4 to 8 in Assignment 5.** Writing the code changed six things in the design, each marked in its section: the sample quantile read and the bound rule for partial answers (5.2), `merge_seconds` moving to timing.csv (6.1, 6.3), the explicit delivery loop (7.2), the dirty hash and the renamed results.csv (7.3), and the missing `.gitignore` (8.2). No component, record or error code exists in the code without a matching entry in Sections 5 to 8.
 
 ### 9.7 Recorded CI check
 
@@ -1001,11 +1040,11 @@ Later commits on the branch run the same workflow. A commit whose run fails is n
 
 ## 10 Testing and verification
 
-Expected results were fixed in Assignment 4, before any simulator code existed. Assignment 5 ran the tests against the simulator, and the Status column says what happened. Sections 10.7 to 10.12 report the evidence. The desk check in Section 9.5 was a throwaway prototype and is not counted as a test result. The full grid runs in Assignment 6.
+Expected results were fixed in Assignment 4, before any simulator code existed. Assignment 5 ran the tests against the simulator, and Assignment 6 reran all of them at revision `aa7512697d7c`, added T16 and T17, and judged the quality targets. The Status column says what happened. Sections 10.7 to 10.15 report the evidence, and Section 10.16 traces every requirement to it. The desk check in Section 9.5 was a throwaway prototype and is not counted as a test result.
 
 ### 10.1 Test list and links to requirements
 
-| Test | Requirement | Kind | Input in short | Expected result | Status after Assignment 5 |
+| Test | Requirement | Kind | Input in short | Expected result | Status after Assignment 6 |
 |---|---|---|---|---|---|
 | T1 | F1 | Normal | 1,000,000 latencies, 16 hosts, skew 1 | Counts sum to 1,000,000, each share within 0.1 points of target | Passed |
 | T2 | F2, M1 | Normal | Each method at all four budgets | No summary over budget. Each builder receives only its own partition | Passed, with the desk check digests reproduced |
@@ -1016,8 +1055,12 @@ Expected results were fixed in Assignment 4, before any simulator code existed. 
 | T7 | C2, U2 to U4 | **Correctness rule, specified in 10.3** | Resend and conflicting report | Resend acknowledged without change, conflict rejected, counts unchanged | Passed, and the sensitivity run fails as it should (10.9) |
 | T8 | C3, U6, S1, S4 | Adverse | Drop host 3 of 16. Deliver host 1 late | 15 of 16 hosts, `complete` false. Late host listed and not merged | Passed |
 | T9 | C4, S5 | Correctness | DDSketch α 0.01 on 100 random streams | Within 1 percent of the bound check reference whenever `bound_applies` | Passed: 400 answers, all within 1 percent |
-| T10 to T14 | Q1 to Q5 | Quality | As in Section 2 | As in Section 2, measured as in 10.5 | T13 (Q4) measured, 10.10. T14 (Q5) workload run once, 10.11. T10 to T12 not run yet |
-| T15 | C5, U7, U8, S3 | **Adverse, specified in 10.4** | Threshold grid killed during a save, then resumed | 300 rows, no repeats, identical to an uninterrupted run | Passed and demonstrated (10.8) |
+| T10 to T12 | Q1 to Q3 | Quality | The full 640 setting grid | As in Section 2, measured as in 10.5 | Measured in the sandbox, 10.14 |
+| T13 | Q4 | Quality | 256 hosts at 32 KiB | Every run under 1 second | Met in the sandbox, 10.10 |
+| T14 | Q5 | Quality | Threshold cases, two traffic shapes | No flip outside 297 to 303 ms | Judged, 10.11: met by DDSketch only on both shapes |
+| T15 | C5, U7, U8, S3 | **Adverse, specified in 10.4** | Threshold grid killed during a save, then resumed | 300 rows, no repeats, identical to an uninterrupted run | Passed and demonstrated again with the Assignment 6 code (10.8) |
+| T16 | F2, C1 | Correctness, new in Assignment 6 | The numpy builder against the one at a time builder | Identical bins, digests and quantiles at every budget | Passed (10.9, 10.13) |
+| T17 | F1, Section 1 | Normal, new in Assignment 6 | Slow small host split, and its averaging error | 0.1 percent on the last host at 10 times the latency; averaging more than 100 percent off at 4 hosts | Passed (10.9) |
 
 ### 10.2 T3, normal operation: the ordinary example end to end
 
@@ -1089,34 +1132,36 @@ Each row follows one requirement through the records that hold it, the algorithm
 
 | Part | Record |
 |---|---|
-| Setup | Fixture setting `d7bf81687f` from [config/ordinary_example.json](config/ordinary_example.json): Host A 985,000 × 20 ms and 15,000 × 50 ms, Host B 980 × 100 ms and 20 × 900 ms, 8 KiB, α 0.01, cap 512, empty fault plan, fresh output folder. Linux sandbox, Python 3.13.18, numpy 2.5.5, ddsketch 3.0.1 |
+| Setup | Fixture setting `d7bf81687f` from [config/ordinary_example.json](config/ordinary_example.json): Host A 985,000 × 20 ms and 15,000 × 50 ms, Host B 980 × 100 ms and 20 × 900 ms, 8 KiB, α 0.01, cap 512, empty fault plan, fresh output folder. Linux sandbox with 2 virtual CPUs (Intel Xeon), Python 3.13.18, numpy 2.5.5, ddsketch 3.0.1 |
 | Command | `python3 run_grid.py config/ordinary_example.json`, and the test `test_T3_ordinary_example_end_to_end` |
 | Expected (10.2) | Both envelopes `ACCEPTED`. q = 0.99 between 49.5 and 50.5 ms, 2 of 2 hosts, 1,001,000 requests, complete, within bound, no page like the exact value. Averaging 475 ms, pages, flip, `c2_capable` false. One part file of 12 rows, no `.tmp`, log ends with FINISHED |
-| Observed | Log: `ddsketch: ACCEPTED 2` and `sample: ACCEPTED 2`. DDSketch q = 0.99: 49.902961 ms, exact 50.0, error 0.194078 percent, 2 of 2 hosts, 1,001,000 requests, complete true, `bound_applies` and `within_bound` true, `page_estimate` false and `page_exact` false. Averaging: 475.0 ms, 850 percent, `page_estimate` true, `flip` true, `c2_capable` false. Sample: 50.0 ms. One file `parts/d7bf81687f.csv`, no `.tmp`, no runner.pid, last log line `FINISHED 12 rows from 1 parts` |
-| Code revision | `303fe4ec6548`, recorded in the `code_version` column of every row and in the run log |
-| Raw evidence | [evidence/a5_ordinary_example/results.csv](evidence/a5_ordinary_example/results.csv), [evidence/a5_ordinary_example/run_log.txt](evidence/a5_ordinary_example/run_log.txt), and the passing test in [evidence/a5_tests.txt](evidence/a5_tests.txt) |
-| Result | **Pass.** Every expected value holds |
+| Observed, Assignment 6 | Log: `ddsketch: ACCEPTED 2` and `sample: ACCEPTED 2`. DDSketch q = 0.99: 49.902961 ms, exact 50.0, error 0.194078 percent, 2 of 2 hosts, 1,001,000 requests, complete true, `bound_applies` and `within_bound` true, `page_estimate` false and `page_exact` false. Averaging: 475.0 ms, 850 percent, `page_estimate` true, `flip` true, `c2_capable` false. Sample: 50.0 ms. One part file, no `.tmp`, no runner.pid, last log line `FINISHED 12 rows from 1 parts` |
+| Code revision | `aa7512697d7c`, recorded in the `code_version` column of every row and in the run log. Assignment 5's run at `303fe4ec6548` gave the same values, so the new host builder did not change this answer |
+| Raw evidence | [evidence/a6_ordinary_example/results.csv](evidence/a6_ordinary_example/results.csv), [evidence/a6_ordinary_example/run_log.txt](evidence/a6_ordinary_example/run_log.txt), the passing test in [evidence/a6_tests.txt](evidence/a6_tests.txt), and the Assignment 5 copies in [evidence/a5_ordinary_example/](evidence/a5_ordinary_example/) |
+| Result | **Pass.** Every expected value holds, in Assignment 5, in Assignment 6, in CI (Section 9.7) and on my laptop (Section 10.15) |
 
 ### 10.8 Adverse test evidence: T15, killed while saving, then resumed
 
+Assignment 5 ran this demonstration at revision `303fe4ec6548` ([evidence/a5_crash_resume.txt](evidence/a5_crash_resume.txt)), and every expected state held. Assignment 6 reran it at `aa7512697d7c`, because the host builder changed and the protected save must still give byte identical results with the new code. The record below is the Assignment 6 run.
+
 | Part | Record |
 |---|---|
-| Setup | The 25 setting threshold grid, [config/threshold_grid.json](config/threshold_grid.json): 10,000,000 lognormal latencies per setting, 64 hosts, skew 1, 8 KiB, seeds 1 to 5, exact p99 scaled to 240, 295, 300, 305 and 360 ms. Three fresh folders A, B and C under `/tmp/t15`. Code revision `303fe4ec6548`, same sandbox as 10.7 |
-| Command | `python3 experiments/demo_t15.py /tmp/t15`, which runs `run_grid.py` as a separate process for every step |
-| Expected (10.4) | B after the kill: 12 part files, one `.tmp`, no results.csv, log without FINISHED. C after `kill -9`: k part files, at most one `.tmp`, no half written `.csv`. After the reruns: discarded and skipped lines, 25 parts and 300 rows in each folder, no repeated key, A, B and C identical, a finished folder rerun changes nothing. Negative cases: an uncommitted code edit stops with `VERSION_CHANGED` and writes nothing; a damaged part is recomputed |
-| Observed, A | Uninterrupted: exit code 0, 153 s, 25 settings committed, FINISHED |
-| Observed, B (hook) | Exit code 9 after 86 s. Saved state: 12 committed part files, each with 12 rows, and `9518908f2a.csv.tmp`; no results.csv; a stale runner.pid; the last log line is setting 12's sample outcome, with no FINISHED. The caller sees a stopped process and no results file, so nothing partial can be read as the grid |
-| Observed, C (real kill) | `SIGKILL` sent 5.8 s after setting 11 committed, exit status −9. Saved state: 13 committed part files of 12 rows each, no `.tmp` file, no results.csv, a stale runner.pid, and a log ending at `setting 12 9518908f2a committed`. The kill landed just after setting 12 was committed, while setting 13 was being computed |
-| Observed, reruns | B: 1 discarded, 12 skipped, 13 newly committed, FINISHED. C: 0 discarded, 13 skipped, 12 newly committed, FINISHED. The script's log counts cover each folder's whole log, so they show 25 commit lines: the first process's plus the rerun's. The stale runner.pid named a dead process and was replaced without a message |
-| Observed, comparison | A against B and A against C: byte identical, `cmp` exit code 0. Each folder holds 25 part files and 300 data rows with 300 distinct (`setting_key`, `method`, `q`). Rerunning finished folder A: 25 skipped, 0 newly committed, results.csv unchanged |
-| Observed, negative cases | A harmless comment added to `fleetsim/__init__.py` without committing it, then a resume of B: `stopped: VERSION_CHANGED ... this code is 303fe4ec6548-dirty-aabc7ddc`, exit code 3, the folder listing and the results.csv checksum unchanged ([evidence/a5_version_changed.txt](evidence/a5_version_changed.txt)). Deleting the last row of committed part `5bf7363728.csv` in B and rerunning: log line `invalid part 5bf7363728.csv, set aside and recomputed`, and B is again byte identical to A |
-| Difference from the plan | C's kill came while a setting was being computed, before its temporary file existed, so C had no `.tmp`. The plan allows this ("at most one"), and B covers the narrower moment between the write and the rename on purpose. The demonstration script's heading for C says "during setting 12" because it kills 5.8 seconds after setting 11 commits, which here fell just after setting 12 had committed. A kill inside `os.replace` itself cannot be aimed at by hand |
-| Raw evidence | [evidence/a5_crash_resume.txt](evidence/a5_crash_resume.txt), [evidence/a5_version_changed.txt](evidence/a5_version_changed.txt), run A's [results.csv, run log and timing](evidence/a5_threshold_grid/), and the four T15 tests in [evidence/a5_tests.txt](evidence/a5_tests.txt), which repeat the hook kill, a real `SIGKILL`, the version check and the damaged part on the small CI grid |
-| Result | **Pass.** Every expected state holds |
+| Setup | The 25 setting threshold grid, [config/threshold_grid.json](config/threshold_grid.json): 10,000,000 lognormal latencies per setting, 64 hosts, skew 1, 8 KiB, seeds 1 to 5, exact p99 scaled to 240, 295, 300, 305 and 360 ms. Three fresh folders A, B and C. Same sandbox as 10.7 |
+| Command | `python3 experiments/demo_t15.py /tmp/t15a6`, which runs `run_grid.py` as a separate process for every step |
+| Expected (10.4) | B after the kill: 12 part files, one `.tmp`, no results.csv, log without FINISHED. C after `kill -9`: k part files, at most one `.tmp`, no half written `.csv`. After the reruns: discarded and skipped lines, 25 parts and 300 rows in each folder, no repeated key, A, B and C identical, a finished folder rerun changes nothing. A damaged part is recomputed. An uncommitted code edit stops with `VERSION_CHANGED` |
+| Observed, A | Uninterrupted: exit code 0, 31 s, 25 settings committed, FINISHED |
+| Observed, B (hook) | Exit code 9 after 17 s. Saved state: 12 committed part files, each with 12 rows, and `9518908f2a.csv.tmp`; no results.csv; a stale runner.pid; the last log line is setting 12's sample outcome, with no FINISHED. The caller sees a stopped process and no results file, so nothing partial can be read as the grid |
+| Observed, C (real kill) | `SIGKILL` sent 1.0 s after setting 11 committed, while setting 12 was being computed. Exit status −9. Saved state: 12 committed part files of 12 rows each, no `.tmp` file, no results.csv, a stale runner.pid, and a log ending at `setting 11 66b36b9ce2 committed` |
+| Observed, reruns | B: 1 discarded, 12 skipped, the other 13 computed and committed, FINISHED. C: 0 discarded, 12 skipped, 13 computed and committed, FINISHED. The script's counts of commit lines cover each folder's whole log, so they show 25: the first process's 12 plus the rerun's 13 |
+| Observed, comparison | A against B and A against C: byte identical, `cmp` exit code 0. Each folder holds 25 part files and 300 data rows with 300 distinct (`setting_key`, `method`, `q`). Rerunning finished folder A: 25 skipped, 0 committed, results.csv unchanged |
+| Observed, negative cases | Deleting the last row of committed part `5bf7363728.csv` in B and rerunning: log line `invalid part 5bf7363728.csv, set aside and recomputed`, and B is again byte identical to A. The `VERSION_CHANGED` case ran as test `test_T15_negative_version_changed_writes_nothing`, which passed ([evidence/a6_tests.txt](evidence/a6_tests.txt)); the Assignment 5 hand run of it is in [evidence/a5_version_changed.txt](evidence/a5_version_changed.txt) |
+| Difference from Assignment 5 | Settings now take about 1.3 s instead of 6.1 s, so the demonstration's kill delay was shortened to 0.2 to 1.0 s after setting 11 commits. In Assignment 5 the 5.8 s delay landed just after setting 12 committed. This time it landed during setting 12, as the script's heading says |
+| Raw evidence | [evidence/a6_crash_resume.txt](evidence/a6_crash_resume.txt), [evidence/a6_tests.txt](evidence/a6_tests.txt) for the five T15 tests on the small CI grid, and the run A files in [evidence/a6_threshold_grid/](evidence/a6_threshold_grid/) |
+| Result | **Pass.** Every expected state holds with the Assignment 6 code |
 
 ### 10.9 Other test results
 
-All 27 tests passed in 8.1 seconds at revision `303fe4ec6548` ([evidence/a5_tests.txt](evidence/a5_tests.txt)), and again in GitHub Actions (Section 9.7).
+All 39 tests passed in 7.86 seconds at revision `aa7512697d7c` ([evidence/a6_tests.txt](evidence/a6_tests.txt)), and again in GitHub Actions (Section 9.7). The 27 Assignment 5 tests pass unchanged. The 12 new ones are T16, run at four budgets and with no cap for both distributions, and the two T17 tests.
 
 | Test | Observed |
 |---|---|
@@ -1127,8 +1172,10 @@ All 27 tests passed in 8.1 seconds at revision `303fe4ec6548` ([evidence/a5_test
 | T7 | Outcomes `ACCEPTED`, `ACCEPTED`, `ALREADY_ACCEPTED`, `DUPLICATE_HOST`; count 1,001,000 and bins identical to a clean merge. Case 2: count 1,000, p99 10.07 ms. **Sensitivity run** with the retry check switched off: count 1,100 and p99 198.37 ms, so the test does catch the defect |
 | T8 | Host 3 of 16 dropped: 15 of 16 hosts, 937,500 requests, `complete` false, `missing_hosts` [3], `bound_applies` false. A late host is listed and not merged. No summaries gives `NO_SUMMARIES` and no number |
 | T9 | 100 random lognormal and Pareto streams over 4 hosts at 32 KiB, 4 quantiles each: all 400 answers within 1 percent of the bound check reference |
+| T16 (new) | The numpy builder and the one at a time builder give the same bins, count, zero count, minimum, maximum, digest and quantiles on 11 partitions per case, including values on exact bin edges and the ordinary example's hosts, at 512 bytes, 2 KiB, 8 KiB, 32 KiB and with no cap, for lognormal and Pareto data. A wider check before the commit compared 1,080 sketches the same way and found no difference |
+| T17 (new) | Slow small host split of 1,000,000 latencies over 16 hosts: host 15 gets exactly 1,000 requests, the others differ by at most one, host 15's values are its own latencies times 10 and nothing else changed. On 400,000 latencies over 4 hosts the averaged p99 is more than 100 percent off while DDSketch stays inside its bound and within 1 percent |
 | Contract | `WRONG_RUN`, `UNKNOWN_HOST`, `DIGEST_MISMATCH`, `COUNT_MISMATCH`, `PARAMETER_MISMATCH` and `BUDGET_EXCEEDED` each returned for its case, and none of them changed the merged bins, count or accepted map |
-| Fault grid | [config/fault_cases.json](config/fault_cases.json) runs the lost reply with a conflicting report, the Section 2 C2 example, a dropped host and a late host through the command line. The log lists each outcome ([evidence/a5_fault_cases/](evidence/a5_fault_cases/)) |
+| Fault grid | [config/fault_cases.json](config/fault_cases.json) runs the lost reply with a conflicting report, the Section 2 C2 example, a dropped host and a late host through the command line. The log lists each outcome ([evidence/a6_fault_cases/](evidence/a6_fault_cases/)) |
 
 ### 10.10 Benchmark: answer speed (Q4) against the exact baseline
 
@@ -1137,33 +1184,38 @@ All 27 tests passed in 8.1 seconds at revision `303fe4ec6548` ([evidence/a5_test
 | Question | How long does the coordinator take to check, merge and answer 256 host summaries, compared with pooling every latency and sorting it, and does its time stay flat when traffic doubles (Q4)? |
 | Workload | Lognormal latencies, seed 1, 256 hosts, skew 1, 32 KiB per host (α 0.01, cap 2,048), q = 0.99, at 10,000,000 and 20,000,000 latencies. Host sketches are built once before timing |
 | Method | `time.perf_counter`. Measured: coordinator creation, all 256 `submit` calls with their digest checks and merges, `close()` and `answer(0.99)`. Baseline: `numpy` concatenation of the 256 partitions, sort, nearest rank p99. One warm up run discarded, then 10 timed runs per size. Script [bench/q4_answer_speed.py](bench/q4_answer_speed.py). Both windows are slightly wider than 10.5 planned: the coordinator time also counts creating the coordinator, and the baseline also counts concatenating the partitions, so neither side is flattered |
-| Environment | Linux sandbox, 2 virtual CPUs, Intel Xeon at 2.1 GHz, 7 GiB memory, Python 3.13.18, numpy 2.5.5, ddsketch 3.0.1, revision `303fe4ec6548`, nothing else running |
+| Environment | Linux sandbox, 2 virtual CPUs, Intel Xeon, Python 3.13.18, numpy 2.5.5, ddsketch 3.0.1, revision `aa7512697d7c`, nothing else running |
 | Unit | Seconds per complete answer |
 
-| Latencies | Coordinator median | Coordinator max | Exact sort median | Exact sort max | Merged p99 against exact |
-|---|---|---|---|---|---|
-| 10,000,000 | 0.099 s | 0.115 s | 0.150 s | 0.159 s | 206.46 ms against 204.64 ms, 0.89 percent |
-| 20,000,000 | 0.117 s | 0.152 s | 0.334 s | 0.352 s | 206.46 ms against 204.51 ms, 0.96 percent |
+| Run | Latencies | Coordinator median | Coordinator max | Exact sort median | Exact sort max | Merged p99 against exact |
+|---|---|---|---|---|---|---|
+| Assignment 6 | 10,000,000 | 0.107 s | 0.109 s | 0.158 s | 0.164 s | 206.46 ms against 204.64 ms, 0.89 percent |
+| Assignment 6 | 20,000,000 | 0.110 s | 0.138 s | 0.331 s | 0.338 s | 206.46 ms against 204.51 ms, 0.96 percent |
+| Assignment 5 | 10,000,000 | 0.099 s | 0.115 s | 0.150 s | 0.159 s | the same values |
+| Assignment 5 | 20,000,000 | 0.117 s | 0.152 s | 0.334 s | 0.352 s | the same values |
 
-**Observed against the target.** All 20 timed runs answered in under 1 second, so Q4 is met in this environment. No run failed: every run accepted 256 envelopes, returned a complete answer and matched the exact value. When traffic doubled, the coordinator's median time rose 18 percent while the exact sort's rose 2.2 times, which is the shape Q4 expects. The small CI run is in Section 9.7.
+**Observed against the target.** All 20 timed runs answered in under 1 second, so Q4 is met in this environment, in both assignments. No run failed: every run accepted 256 envelopes, returned a complete answer and matched the exact value. When traffic doubled, the coordinator's median time rose 3 percent while the exact sort's rose 2.1 times, which is the shape Q4 expects. The Assignment 6 builder does not touch the timed window, so the two runs agree within run to run noise. What it changed is outside the window: building the 256 host sketches took 0.3 and 0.5 seconds instead of 4.7 and 8.4. The small CI run is in Section 9.7.
 
-**What it does not establish.** It is not my laptop, which is where Q4 is defined, so the target is met here but not yet confirmed there. The baseline sorts in the same process, with no cost to ship 80 or 160 MB of raw latencies, so it is the cheapest possible exact answer and the real gap would be larger. At this scale the coordinator is only 1.5 to 2.9 times faster than the sort, so the stronger case for summaries is memory and transfer (Q2), not computing time. Host builds took 4.7 and 8.4 seconds and are not counted, since real hosts build in parallel. The busiest host occupied only 527 of its 2,048 bins, so 32 KiB is far more than this data needs. Raw timings are in [evidence/a5_q4_answer_speed.csv](evidence/a5_q4_answer_speed.csv) and the console output in [evidence/a5_q4_answer_speed.txt](evidence/a5_q4_answer_speed.txt).
+**What it does not establish.** It is not my laptop, where Q4 is defined, so the target is met here but not confirmed there. The baseline sorts in the same process, with no cost to ship 80 or 160 MB of raw latencies, so it is the cheapest possible exact answer and the real gap would be larger. At this scale the coordinator is only 1.5 to 3 times faster than the sort, so the stronger case for summaries is memory and transfer (Q2), not computing time. The busiest host occupied 527 of its 2,048 bins, so 32 KiB is far more than this data needs. Raw timings: [evidence/a6_q4_answer_speed.csv](evidence/a6_q4_answer_speed.csv) and [evidence/a6_q4_answer_speed.txt](evidence/a6_q4_answer_speed.txt), and the Assignment 5 run in [evidence/a5_q4_answer_speed.txt](evidence/a5_q4_answer_speed.txt).
 
-### 10.11 First run of the threshold cases (Q5 workload)
+### 10.11 T14, the page decision (Q5), on two traffic shapes
 
-Run A of the T15 demonstration is the T14 workload: 5 threshold cases × 5 seeds, every method, 64 hosts, skew 1, 8 KiB. It is reported here as a first observation. T14 itself is judged in Assignment 6, after the code is rerun on my laptop. Summary from [experiments/summarize_threshold.py](experiments/summarize_threshold.py), saved in [evidence/a5_threshold_grid/summary.txt](evidence/a5_threshold_grid/summary.txt).
+T14 is judged here. Both workloads are the Section 2 threshold cases: 10,000,000 lognormal latencies, 64 hosts, 8 KiB, seeds 1 to 5, the exact p99 scaled to 240, 295, 300, 305 and 360 ms. The first workload is skew 1 with every host drawing from the same distribution, run in Assignment 5 and rerun with identical rows in Assignment 6. The second, new in Assignment 6, is the slow small host: host 63 gets 0.1 percent of the requests at 10 times the latency, and the other 63 split the rest evenly. A method meets Q5 when it makes no flip outside 297 to 303 ms in any seed.
 
-| Method | p99 error, median and largest over 25 settings | Page flips outside 297 to 303 ms | Flips inside the band | Bytes for all 64 summaries |
-|---|---|---|---|---|
-| Merged DDSketch | 0.638 and 0.988 percent | 0 | 5, all at an exact 300 ms | 442,464 to 448,896, at most 0.56 percent of the 80,000,000 bytes of raw latencies |
-| Merged uniform sample | 1.277 and 1.880 percent | 1: exact 295 ms, seed 4, estimate 300.54 ms | 2 | 524,288 |
-| Average of local p99 | 0.085 and 0.141 percent | 0 | 2 | 512 |
+| Method | Workload | p99 error, median and largest over 25 settings | Flips outside 297 to 303 ms | Flips inside the band | Bytes for all 64 summaries | Q5 |
+|---|---|---|---|---|---|---|
+| Merged DDSketch | Skew 1, hosts alike | 0.638 and 0.988 percent | 0 | 5, all at an exact 300 ms | 442,464 to 448,896 | **Met** |
+| Merged DDSketch | Slow small host | 0.638 and 0.988 percent | 0 | 5, all at an exact 300 ms | 452,224 to 464,864 | **Met** |
+| Merged uniform sample | Skew 1, hosts alike | 1.277 and 1.880 percent | 1: exact 295 ms, seed 4, estimate 300.54 ms | 2 | 524,288 | **Not met** |
+| Merged uniform sample | Slow small host | 0.490 and 1.190 percent | 0 | 2 | 524,288 | Met on this workload |
+| Average of local p99 | Skew 1, hosts alike | 0.085 and 0.141 percent | 0 | 2 | 512 | Met on this workload |
+| Average of local p99 | Slow small host | 11.904 and 12.201 percent | **5: exact 295 ms, all seeds, estimates 328.24 to 330.99 ms** | 5 | 512 | **Not met** |
 
-**What this shows.** DDSketch stayed inside its bound in all 100 of its rows and met the Q5 rule on this workload, and its bytes are within the Q2 target for these settings. The sample failed Q5 once, at 295 ms, as Section 3 expected. The surprise is averaging: it was the most accurate method here. Every host draws from the same lognormal distribution, so each host's local p99 is already close to the fleet p99, and uneven traffic alone does not move the average. The Section 1 failure needs hosts whose latencies differ, which is the slow small host case in Section 2 that is not built yet. I have narrowed the claim in Section 1 and made that case the next build step (10.12).
+**What this shows.** Merged DDSketch is the only method that met Q5 on both shapes, and its estimates did not move between them, because a summary that adds bin counts does not care which host a request came from. Averaging is the most accurate method when hosts are alike and the worst when one small host is slow: at an exact 295 ms, which should never page, it reported 328 to 331 ms in every seed, so an on call engineer would have been paged five times for nothing. That is the Section 1 failure, measured at fleet scale. The sample's one flip came from its random noise, not from the traffic shape. DDSketch's byte totals stay at most 0.58 percent of the 80,000,000 bytes of raw latencies, within Q2.
 
-**Limits.** At every seed DDSketch returned the same estimate for a case, because scaling pins the exact p99 to the target and the estimate is then always that bin's value. So the threshold cases test where the bin edges fall near 300 ms, not variation between seeds. Lognormal data only, one host count, one skew, one budget, and a sandbox instead of my laptop.
+**Limits.** At every seed DDSketch returned the same estimate for a case, because scaling pins the exact p99 to the target and the estimate is then that bin's value. So the threshold cases test where the bin edges fall near 300 ms, not variation between seeds. One host count, one budget, lognormal data only, a slowdown factor of 10 chosen by me, and a sandbox instead of my laptop. Section 10.14 varies the host count and budget. Summaries: [evidence/a5_threshold_grid/summary.txt](evidence/a5_threshold_grid/summary.txt) and [evidence/a6_slow_small_threshold/summary.txt](evidence/a6_slow_small_threshold/summary.txt), from [experiments/summarize_threshold.py](experiments/summarize_threshold.py), with the rows, logs and timings beside them.
 
-### 10.12 Failures, limits and correction plan
+### 10.12 Failures, limits and corrections
 
 **Defects found and fixed in Assignment 5.**
 
@@ -1174,68 +1226,249 @@ Run A of the T15 demonstration is the T14 workload: 5 threshold cases × 5 seeds
 | My first T8 test compared integers with text and failed, while the coordinator was right | First test run | Test corrected. The final run is in the evidence |
 | The first version of the demonstration script counted the words "already committed" in skip lines as commits, so its summary misreported a rerun | Reading the first output | Count corrected and the whole demonstration rerun. Only the rerun is saved |
 
-**Unmet or unchecked behavior, and the plan.**
+**The Assignment 5 gaps, and what Assignment 6 did about them.** These were the most important issues the prototype left open.
 
-| Gap | Effect | Next action |
+| Gap at the end of Assignment 5 | Effect | Assignment 6 action | Status |
+|---|---|---|---|
+| Averaging did not fail when all hosts shared one distribution (10.11) | The central comparison had not shown the error Section 1 describes | Built the slow small host case (Sections 2, 6.1, 7.2), tested it (T17) and ran it on the threshold cases and in the full grid | **Resolved.** Averaging is 11.9 percent off and flips 5 page decisions at 64 hosts (10.11), and the error grows as hosts get fewer (10.14) |
+| The grid projected to about 65 minutes against the 30 minute target (9.4) | Every rerun was slow | Built sketches from numpy bin counts, proved the bins identical (T16, 10.13), then ran the full 640 setting grid | **Resolved in the sandbox** (10.14). Not yet timed on my laptop |
+| Everything ran in a Linux sandbox and in CI, not on my laptop | Q3 and Q4 are defined on my laptop | Reran the tests, the ordinary example and the crash demonstration on my MacBook Air (10.15) | **Partly resolved.** The full grid and the benchmark were not run there. Next action: run both on the laptop and commit the output |
+| Alibaba data (F5, T5, A2) | No real latency result | None possible this week: the download is a manual step on my laptop, and the trace may not be committed | **Deferred** to Semester II milestone M1, with a fallback (11.9). Every Semester I result is labeled synthetic |
+
+No new defect was found in Assignment 6. The one surprise was outside the simulator: a KLL sketch built twice from the same data gave different results, which shapes the planned change in Section 11.5.
+
+### 10.13 Verifying the faster host builder
+
+The builder change (Section 7.2) touches every DDSketch in every result, so it was checked three ways before any new result was used.
+
+| Check | Result |
+|---|---|
+| T16, in the test suite | Same bins, counts, digests and quantiles as the one at a time builder at all four budgets and with no cap, for both distributions, including values that sit exactly on bin edges |
+| A wider check before the commit | 1,080 sketches over two distributions, three seeds, plain and threshold scaled data, five budget cases and 18 partitions each: no difference. The old builder took 7.6 s in total and the new one 0.44 s |
+| The 25 setting threshold grid, end to end | All 300 rows identical to Assignment 5's apart from the `code_version` column, which names the new revision. Seconds per setting fell from 6.12 to 1.28 on average, 4.8 times faster ([evidence/a6_threshold_grid/comparison_with_a5.txt](evidence/a6_threshold_grid/comparison_with_a5.txt)) |
+
+So every Assignment 5 result still stands, and Assignment 6 results can be compared with them directly.
+
+### 10.14 Full synthetic grid: T10 to T12 (Q1 to Q3) and the error against memory curve
+
+| Part | Record |
+|---|---|
+| Question | Does merged DDSketch meet the accuracy and memory targets (Q1, Q2), does the whole grid fit the time target (Q3), and how do all three methods behave across host counts, budgets and traffic shapes? |
+| Workload | [config/full_grid.json](config/full_grid.json): 2 distributions × 4 traffic shapes (skew 0, 1, 2 and the slow small host) × 4 host counts (4, 16, 64, 256) × 4 budgets × 5 seeds = 640 settings, 10,000,000 latencies each, 12 rows per setting |
+| Command | `python3 run_grid.py config/full_grid.json`, then `python3 experiments/summarize_full_grid.py out/e7b0c516f4` |
+| Environment | Linux sandbox, 2 virtual CPUs, Intel Xeon, Python 3.13.18, numpy 2.5.5, ddsketch 3.0.1, revision `aa7512697d7c`, one process with no interruption. A package install and the 2 second KLL check of Section 11.5 ran briefly near its start |
+| Raw evidence | [evidence/a6_full_grid/](evidence/a6_full_grid/): results.csv (7,680 rows, every status OK, one code version), run_log.txt, timing.csv and summary.txt |
+
+**Targets.**
+
+| Target | Expected (Section 2) | Observed | Result |
+|---|---|---|---|
+| Q1, T10 | At least one method within 1 percent at p99 in each of 5 seeds: 64 hosts, skew 1, 8 KiB | Merged DDSketch: largest error 0.943 percent on lognormal data and 0.269 percent on Pareto data. The uniform sample reached 1.880 and 7.352 percent. Averaging stayed within 0.25 percent, because these hosts are alike | **Met** by DDSketch on synthetic data |
+| Q2, T11 | All summaries together at most 1 percent of 8 × N bytes in the Q1 setting | DDSketch 442,688 to 448,864 bytes on lognormal and 240,768 to 251,664 on Pareto data, at most 0.561 percent of 80,000,000 bytes. The sample uses 524,288 bytes, 0.655 percent | **Met** |
+| Q3, T12 | The whole grid in 30 minutes | 826 seconds, 13.8 minutes, for 640 settings in one process: 1.29 s per setting on average, 3.56 s at most | **Met in the sandbox.** Not yet timed on my laptop, where Q3 is defined. Assignment 5's builder would have taken about 65 minutes |
+| C4 across the grid | No DDSketch answer outside its α bound while the bound is in force | All 2,560 DDSketch rows (640 settings × 4 quantiles) had the bound in force and inside it, at every budget, including 512 bytes (α 0.143) and 2 KiB (α 0.036) | **Held** |
+
+![Two line charts. Left, titled error against memory: worst and median p99 error over 160 settings per budget, on a log scale, for merged DDSketch and the merged uniform sample at 512 bytes, 2 KiB, 8 KiB and 32 KiB per host. DDSketch's worst error is 14.2, 3.6, 0.9 and 0.9 percent and sits below the dotted 1 percent target line from 8 KiB on. The sample's worst error is 108.5, 58.3, 20.1 and 8.6 percent. Right, titled averaging local p99 values by traffic shape: median p99 error of averaging against the number of simulated hosts, 4, 16, 64 and 256, on a log scale. Lines for even traffic, skew 1 and skew 2 stay below about 2 percent. The slow small host line falls from 207.7 percent at 4 hosts to 49.7, 10.2 and 1.2 percent at 256 hosts.](assets/full_grid_results.png)
+
+**Figure 9.** The full grid. Left: DDSketch's worst error stays inside its α bound at every budget and drops below 1 percent at 8 KiB, while the sample's worst error is 8 to 21 times larger. Right: averaging is nearly exact when hosts are alike, and badly wrong when one small host is slow, by an amount that shrinks as hosts are added because each host gets 1/H of the weight in an average. Drawn by [experiments/plot_full_grid.py](experiments/plot_full_grid.py).
+
+**Error against memory, p99, over all 160 settings at each budget.**
+
+| Budget per host | DDSketch median and worst | Uniform sample median and worst | DDSketch α bound |
+|---|---|---|---|
+| 512 bytes | 6.21 and 14.20 percent | 8.73 and 108.54 percent | 14.3 percent |
+| 2 KiB | 3.26 and 3.55 percent | 4.24 and 58.28 percent | 3.6 percent |
+| 8 KiB | 0.53 and 0.95 percent | 2.62 and 20.12 percent | 1 percent |
+| 32 KiB | 0.53 and 0.95 percent | 1.47 and 8.56 percent | 1 percent |
+
+**Averaging, median p99 error by traffic shape and host count** (40 settings in each cell: 4 budgets, 2 distributions, 5 seeds).
+
+| Traffic shape | 4 hosts | 16 hosts | 64 hosts | 256 hosts |
+|---|---|---|---|---|
+| Even (skew 0) | 0.00 percent | 0.00 | 0.01 | 0.02 |
+| Skew 1 | 0.06 | 0.06 | 0.08 | 0.06 |
+| Skew 2 | 0.09 | 0.13 | 0.60 | 1.83, worst 4.71 |
+| Slow small host | **207.67**, worst 220.92 | **49.68** | **10.22** | **1.24** |
+
+**What this shows.**
+
+1. **Merged DDSketch is the method that meets the targets.** It met Q1 and Q2, held its bound in every row, and at every budget both its median and its worst error were below the sample's.
+2. **Its error does not depend on how traffic is split.** At 8 KiB its error is the same for skew 0, 1 and 2 (median 0.429 percent, worst 0.943 percent), because merging adds bin counts, so the merged sketch is the one all the data would have built, whichever host each request came from. Only the slow small host case differs, because there the data itself is different.
+3. **8 KiB is enough for this data.** 8 KiB and 32 KiB gave identical DDSketch results, because 512 bins already covered every value. The extra memory bought nothing.
+4. **Averaging fails exactly where Section 1 said, and only there.** With one slow host holding 0.1 percent of the traffic, averaging is 208 percent off at 4 hosts and 10 percent off at 64. Skew alone hurts it only mildly, at 256 hosts under skew 2, where the smallest hosts hold so few requests that their local p99 values are noisy.
+5. **The sample suffers most from skew.** At 8 KiB its median error grows from 1.04 percent with even traffic to 6.50 percent under skew 2, because every host keeps the same 1,024 values while the busiest host serves most requests.
+
+**What it does not establish.** Synthetic lognormal and Pareto data only; real latencies may span more than the covered range (S5, milestone M2). Q3 is defined on my laptop and was measured in a sandbox. One slowdown factor, 10, for the slow host. No time variation, so bursty traffic is untested (milestone M5).
+
+### 10.15 Reproduction on my laptop
+
+On December 7, after the Assignment 5 deadline, I followed the README on my MacBook Air (macOS, Python 3.12.1) at revision `8ca5607`, with a fresh clone and virtual environment.
+
+| Step | Observed on the laptop | Same as the sandbox and CI? |
 |---|---|---|
-| Averaging does not fail when all hosts share one distribution (10.11) | The central comparison has not yet shown the averaging error that Section 1 describes | Build the slow small host case of Section 2 (one host with 0.1 percent of traffic and slower latencies) and add it to the threshold grid, before the full grid |
-| Q3 projection of about 65 minutes (9.4) | Each grid rerun is slow | Build each host sketch from bin counts computed with numpy instead of one value at a time, and check with T6 style bin equality that it gives the same bins as the current builder. Then measure the full grid. Parallel processes and a revised Q3 stay as fallbacks |
-| Everything ran in a Linux sandbox and in CI, not on my laptop | Q3 and Q4 are defined on my laptop | Run `python3 -m pytest -v` and the benchmark on my MacBook Air and record both before Assignment 6 |
-| Alibaba data (F5, T5, A2) | No real latency result | Download one 3 minute file on my laptop, count calls per container (A2), then build the loader |
+| `python3 -m pytest -v` | 27 passed in 9.02 s | Yes |
+| `python3 run_grid.py config/ordinary_example.json` | DDSketch q = 0.99: 49.902961 ms, exact 50, 2 of 2 hosts accepted; averaging 475 ms and pages; `code_version` `8ca56076adb1` | Yes, identical values |
+| Crash and resume on the small grid: `--fault kill_before_commit=3`, then the same command, then a clean run and `cmp` | Exit code 9; 3 committed parts and one `.tmp`; the resume logged `discarded` and 3 `skipped` lines and `FINISHED 96 rows from 8 parts`; `cmp` printed IDENTICAL | Yes |
+
+**Limits.** I read these results from my terminal and did not save the output to a file, so there is no raw evidence file for them in the repository. They were run at the Assignment 5 revision, before the Assignment 6 builder. The full grid and the Q4 benchmark were not run on the laptop, so Q3 and Q4 are still unconfirmed there. Next action: run `python3 -m pytest -v`, `config/full_grid.json` and `bench/q4_answer_speed.py` on the laptop at the Assignment 6 revision and commit the output as `evidence/a6_laptop_run.txt`.
+
+### 10.16 Requirement to evidence traceability, final
+
+Section 10.6 traced each requirement through the design. This table adds what was observed. Status uses the labels from the progress note: implemented (built in code), observed (a recorded run shows it), blocked and deferred.
+
+| Requirement | Status after Assignment 6 | Operation that supports it | Design decisions and rules | Tests and evidence |
+|---|---|---|---|---|
+| F1 split the requests | Implemented and observed for synthetic data. Blocked for Alibaba data | `partitioner.split`, including the slow small host ([7.2](#72-one-setting)) | Skew rule and slow small host (Section 2), HostLedger | T1, T17; [a6_tests.txt](evidence/a6_tests.txt) |
+| F2 own data, within budget | Implemented and observed | Host builder and `submit` checks 7 to 9 ([7.1](#71-coordinator-submit-close-answer), [7.2](#72-one-setting)) | Decision 1, U5, occupied bin counting | T2, T16; 2,560 DDSketch rows in [a6_full_grid](evidence/a6_full_grid/) with no `BUDGET_EXCEEDED` |
+| F3 answer with coverage | Implemented and observed | `answer` ([7.1](#71-coordinator-submit-close-answer)), traced in [7.4](#74-normal-sequence-the-ordinary-example) | FleetAnswer, U6 | T3: 49.902961 ms, 2 of 2 hosts ([10.7](#107-normal-test-evidence-t3-the-ordinary-example)) |
+| F4 score every run | Implemented and observed | Scorer rows, run controller | ResultRow, U7, timing outside the row | T3, T4; 7,680 rows in the full grid |
+| F5 load real data | **Blocked** | Not built | DropCounts, U9 (designed) | T5 not run. Milestone M1 |
+| C1 order free merge | Implemented and observed | Accept step ([7.1](#71-coordinator-submit-close-answer)) | Decision 1 keeps one α per run | T6; F1 merge orders; DDSketch error identical across skews (10.14) |
+| C2 no request lost or counted twice | Implemented and observed | `submit` checks 4 to 6 and the accept step, Figure 7 | Digest, U2 to U4 | T7 with its sensitivity run; [a6_fault_cases](evidence/a6_fault_cases/) |
+| C3 partial answers labeled | Implemented and observed | `close` and `answer` | `missing_hosts`, `late`, U6 | T8; [a6_fault_cases](evidence/a6_fault_cases/) |
+| C4 promised bound holds | Implemented and observed | Scorer with both references | Two references (Section 2), `bound_applies` | T9; every DDSketch row in both threshold grids and the full grid |
+| C5 results survive interruption | Implemented and observed | `run_grid` and `save_part` ([7.3](#73-protected-save-and-resume)), Figure 8 | Temporary file and rename, grid.lock, runner.pid, U7, U8 | T15 ([10.8](#108-adverse-test-evidence-t15-killed-while-saving-then-resumed)); laptop rerun (10.15) |
+| Q1 accuracy | Observed and met on synthetic data | Full grid | Decision 1 | T10, [10.14](#1014-full-synthetic-grid-t10-to-t12-q1-to-q3-and-the-error-against-memory-curve) |
+| Q2 memory | Observed and met | Full grid | Byte counting rule (Section 2) | T11, 10.14 |
+| Q3 grid time | Observed and met in the sandbox only | Full grid | Numpy builder (7.2), Decision 2 kept | T12, 10.14 |
+| Q4 answer speed | Observed and met in the sandbox only | Coordinator over 256 envelopes | Merge on arrival (Section 5.2) | T13, [10.10](#1010-benchmark-answer-speed-q4-against-the-exact-baseline) |
+| Q5 page decision | Observed and met by DDSketch on both traffic shapes | Threshold grids | Scorer decision fields | T14, [10.11](#1011-t14-the-page-decision-q5-on-two-traffic-shapes) |
+
+**Not yet supported, and the work that would establish it.**
+
+| Gap | Why it is unsupported | Concrete work |
+|---|---|---|
+| F5 and every real data claim (A2, A3, A5) | The Alibaba file is not downloaded | Milestone M1: download one file, count calls per container, build the loader, pass T5. Then M2: run the threshold and full grid shapes on it |
+| Q3 and Q4 on my laptop | Both targets name my laptop, and both were measured in a sandbox | Run the full grid and the benchmark on the MacBook Air and commit the output (10.15) |
+| Q1 and Q5 on real data | Met on synthetic data only | Milestone M2 |
+| Q1 at 512 bytes and 2 KiB | Not expected: α is 14.3 and 3.6 percent there (Decision 1) | None needed. Reported as below target, as Section 3 planned. KLL in milestone M3 may do better at these budgets |
+| Bursty traffic and time windows | Not in the Semester I grid | Milestones M5 and M6 |
 
 ## 11 Operation maintenance and future work
 
-*Drafted in Assignment 4. Startup and recovery written against the working code in Assignment 5. Completed in Assignment 6.*
+*Drafted in Assignment 4, startup and recovery written against the code in Assignment 5, completed in Assignment 6. Every command below was run on revision `aa7512697d7c` in the Linux sandbox described in Section 10.7.*
 
-### 11.1 Startup and recovery
+### 11.1 Startup
 
-**Startup.** Every command runs from the repository's top folder. [README.md](README.md#running-the-simulator) has the same steps in short form.
+Every command runs from the repository's top folder. [README.md](README.md#running-the-simulator) has the same steps in short form.
 
-1. Get the code: clone the `zihad-patwary` branch and change into the folder.
-2. Install: `python3 -m venv .venv`, then `source .venv/bin/activate`, then `pip install -r requirements.txt`. This pins ddsketch 3.0.1, because the digest reads its private fields (11.2).
-3. Check the code: `python3 -m pytest -v` must report 27 passed. If any test fails, results from this code are not used. The same check runs in CI on every push (Section 9.7).
-4. Check one answer by hand: `python3 run_grid.py config/ordinary_example.json`. The DDSketch row for q = 0.99 in the printed results file must read 49.902961 ms.
-5. Run a grid: `python3 run_grid.py config/<grid>.json`. Output goes to `out/<grid hash>/`, named by the grid's contents, so a changed grid always starts a fresh folder.
-6. When the log ends with FINISHED, copy results.csv, run_log.txt and timing.csv to `evidence/` and commit them. Every row names the code revision that produced it.
+1. **Get the code.** Clone the `zihad-patwary` branch and change into the folder. To reproduce a result exactly, check out the revision named in its rows' `code_version` column, for example `git checkout aa7512697d7c`.
+2. **Install.** `python3 -m venv .venv`, then `source .venv/bin/activate`, then `pip install -r requirements.txt`. This pins ddsketch 3.0.1, because the digest and the fast builder read its private fields (11.6).
+3. **Check the code.** `python3 -m pytest -v` must report 39 passed. If any test fails, results from this code are not used. The same check runs in CI on every push (Section 9.7).
+4. **Check one answer by hand.** `python3 run_grid.py config/ordinary_example.json`. The DDSketch row for q = 0.99 must read 49.902961 ms with 2 of 2 hosts and 1,001,000 requests, and the `local_p99_avg` row must read 475 ms. This takes under 2 seconds.
+5. **Run a grid.** `python3 run_grid.py config/<grid>.json`. Output goes to `out/<grid hash>/`, named by the grid's contents, so a changed grid always starts a fresh folder. The README lists each grid file with its run time.
+6. **Keep the result.** When the log ends with FINISHED, copy results.csv, run_log.txt and timing.csv to `evidence/` and commit them. Every row names the code revision that produced it.
 
-**Recovery.** Rerunning the same command is the recovery for every interruption. The run controller never overwrites a committed part, so a rerun is always safe.
+### 11.2 Diagnosis
 
-| Situation | What the researcher sees | What to do | What the simulator does |
+The simulator has no dashboard. A problem shows up in one of five places, and each has a specific meaning.
+
+| Where to look | What a problem looks like | What it means | First check |
 |---|---|---|---|
-| Process killed, laptop asleep, battery empty, Ctrl+C (S3) | No results.csv. run_log.txt has no FINISHED. Possibly one `.tmp` file and a stale runner.pid | Run the same command | Deletes the `.tmp`, checks every committed part, skips the valid ones, recomputes the rest, rebuilds results.csv. Identical to an uninterrupted run (10.8) |
-| A part file damaged or edited by hand (M2) | Nothing until the next run | Run the same command | Renames the bad part to `.invalid`, logs it, recomputes it (10.8) |
-| `stopped: RUNNER_ACTIVE` | Exit code 3, nothing written | Check for a running `run_grid.py`. If none exists, the process number in runner.pid was reused by another program: delete runner.pid and rerun | Refuses a second writer on one folder |
-| `stopped: VERSION_CHANGED` | Exit code 3, nothing written | Commit or undo the code change and start a new `--out` folder, or move the old folder away on purpose. Never delete grid.lock to force a resume, which would mix two code versions in one results.csv | Refuses to mix versions (U8) |
-| `DUPLICATE_SETTING` | Exit code 3, nothing written | Remove the repeated setting from the grid file | Refuses the grid (U1) |
-| Disk full or folder not writable (S6) | A Python write error in the terminal | Free space or fix permissions, then rerun | Same recovery as S3 |
-| A test fails after a reinstall | `pytest` reports failures | Reinstall from requirements.txt. If ddsketch changed, check the adapter functions in `fleetsim/hosts.py` | Nothing: the tests are the guard |
-| CI fails on a pushed commit | A red run on the Actions page | Open the run, read the failing step, fix and push | Results from a failing commit are not used |
+| Terminal | `stopped: RUNNER_ACTIVE`, `VERSION_CHANGED` or `DUPLICATE_SETTING`, exit code 3 | The run refused to start and wrote nothing (Section 7.3) | The recovery table in 11.3 |
+| `run_log.txt` | No `FINISHED` line, or a `discarded` or `invalid part` line | The run was interrupted, or a saved part failed its check and was recomputed | Rerun the same command. A second `invalid part` line for the same file after a clean rerun means the disk or a hand edit, not the simulator |
+| `run_log.txt` | Any outcome other than `ACCEPTED` on a grid with no fault plan, for example `ddsketch: ACCEPTED 63, BUDGET_EXCEEDED 1` | A host builder broke its own budget or count, which is a code defect (F2, C2) | Rerun the single setting with `run_setting` and print the envelope. T2 and T16 should already fail |
+| `results.csv` | `status` other than `OK`, `complete` false without a fault plan, or `within_bound` false at 8 KiB or 32 KiB | A missing host, or a DDSketch answer outside its α bound. The second is always treated as a bug before it is treated as a finding (Section 10.5) | Count with `python3 experiments/summarize_full_grid.py out/<hash>`, whose C4 block lists every row where the bound was not in force or failed |
+| `timing.csv` and CI | One setting far slower than its neighbours, or a red CI run | Machine load, or a change that broke a test or the ordinary example | Compare with the means in Section 10.14. Open the failing CI step's log |
 
-### 11.2 Main risks
+Every result row carries `code_version`, `grid_hash`, `seed` and `setting_key`, so one suspicious number can be traced to the exact code, grid and setting and recomputed alone. Nothing logs personal data, because there is none: hosts are numbers and latencies are synthetic.
 
-| Risk | Likelihood and impact | Mitigation | Watch for |
+### 11.3 Recovery
+
+Rerunning the same command is the recovery for every interruption. The run controller never overwrites a committed part, so a rerun is always safe.
+
+| Situation | What is preserved | What to do | How recovery is verified |
 |---|---|---|---|
-| The full grid misses the 30 minute target (Q3) | Likely: the observed 6.1 seconds per setting projects 65 minutes (Section 9.4). Slows every rerun | Resume means a long grid can be split across sessions without losing work. Then, in order: build sketches from numpy bin counts (10.12), reuse one generated dataset across host counts and budgets, run hosts in parallel processes, or revise Q3 with the measured time | Measured time in step 7 |
-| The digest and byte count read private fields of the ddsketch package (`_store`, `_zero_count`) | Possible on any package upgrade. A silent change would break retry detection | Done in Assignment 5: ddsketch 3.0.1 is pinned in requirements.txt, every private access is in `fleetsim/hosts.py`, and T2 checks the exact digests, so CI fails loudly if the bins read differently | Package version in the run log |
-| Alibaba data fails A2 (fewer than 1,000 calls per container) or covers more than the bin cap | Possible. Removes the real data result | Use the real latencies with synthetic skews, labeled. S5 flags quantiles below the covered range | A2 count in week 1 of Assignment 5 |
-| A bug in my coordinator produces believable numbers | Possible, and the most damaging, because the results would look fine | C4 bound check, the T7 sensitivity run, and the exact reference on every row | Any `within_bound` false at 8 KiB |
-| Copying the merged sketch on every accept is slow at 256 hosts and 2,048 bins | Retired in Assignment 5: 256 accepts with the copy took 0.10 to 0.15 seconds in total (Section 10.10) | None needed | Coordinator seconds in timing.csv |
-| Averaging shows no error on the synthetic grid, because all hosts share one distribution | Observed in Assignment 5 (10.11). The comparison would then not show the problem Section 1 describes | Build the slow small host case before the full grid, and report the identical distribution result as a finding, not hide it | The averaging rows of the slow small host settings |
-| Results so far come from a Linux sandbox and CI, not my laptop | Certain until rerun. Q3 and Q4 are defined on my laptop | Rerun the tests and the benchmark on my MacBook Air (10.12) | Machine name in the run log |
-| numpy changes its random number streams in a new version | Unlikely. Would break byte identical reruns across machines | Record versions in the run log. Across versions, compare values within a tolerance instead of bytes | Versions in grid.lock and the log |
-| The single process design hides real network behavior such as timeouts | Certain, by design (A1) | State it in every result. Late and lost reports are modeled by the fault plan only | Questions in reviews |
+| Process killed, laptop asleep, battery empty, Ctrl+C (S3) | Every committed part file, grid.lock, run_log.txt. At most one `.tmp` file and a stale runner.pid | Run the same command | The log shows `discarded` and `skipped` lines, then FINISHED. `cmp` against an uninterrupted run reports no difference (10.8) |
+| A part file damaged or edited by hand (M2) | The other parts | Run the same command | The log shows `invalid part ..., set aside and recomputed`, and the file is again identical (10.8) |
+| `stopped: RUNNER_ACTIVE` | Everything, nothing was written | Check for a running `run_grid.py`. If none exists, the process number in runner.pid was reused by another program: delete runner.pid and rerun | The rerun starts and its log shows `skipped` for the committed parts |
+| `stopped: VERSION_CHANGED` | Everything, nothing was written | Commit or undo the code change and use a new `--out` folder, or move the old folder away on purpose. Never delete grid.lock to force a resume, which would mix two code versions in one results.csv | All rows in the new results.csv share one `code_version` (U8) |
+| `DUPLICATE_SETTING` | Everything, nothing was written | Remove the repeated setting from the grid file | The grid starts |
+| Disk full or folder not writable (S6) | Committed parts | Free space or fix permissions, then rerun | As for S3 |
+| A test fails after a reinstall | Nothing is at risk | Reinstall from requirements.txt. If ddsketch changed, check the adapter functions in `fleetsim/hosts.py` | 39 passed, and the ordinary example reads 49.902961 ms |
+| CI fails on a pushed commit | The earlier passing commit | Open the run, read the failing step, fix and push, or revert the commit | The next run is green. Results from a failing commit are not used |
 
-### 11.3 Maintenance considerations
+**One recovery procedure, worked through.** This is the T15 demonstration in Section 10.8, written as an operator would follow it.
 
-- **Adding a method** (KLL or t digest in Semester II) means one host builder, one digest function and one merge, plus its checks in the coordinator. The ResultRow does not change except for a new `method` value.
+1. Start `python3 run_grid.py config/threshold_grid.json`. It is killed while setting 12 is being saved.
+2. Look before acting: `ls out/5c539cc042/parts` shows 12 `.csv` files and one `.tmp`, there is no results.csv, and the last log line has no FINISHED. Nothing partial exists that could be read as the grid.
+3. Run the same command again. Do not delete anything by hand.
+4. Verify: the log shows `discarded 9518908f2a.csv.tmp` and 12 `skipped` lines, then FINISHED. results.csv has 300 rows and 300 distinct (`setting_key`, `method`, `q`), and it is byte identical to a run that was never killed.
+
+The preserved state is the committed part files, and the recovered state is checked against an uninterrupted run, not against an empty folder. Starting over in a fresh folder would also give correct results, but it would only show that the simulator is deterministic, not that recovery works.
+
+### 11.4 Update and rollback
+
+**Updating.** Dependencies change only through `requirements.txt`, and a change to it is a code change: it must pass CI and the ordinary example before its results are used. A code change gets a new commit, so its rows carry a new `code_version`, and grid.lock refuses to resume an old folder with new code. Old evidence folders are never rewritten. The Assignment 6 builder change was handled this way: new code, a new commit, a rerun of the threshold grid, and a comparison showing the 300 rows identical to Assignment 5's apart from `code_version` ([evidence/a6_threshold_grid/comparison_with_a5.txt](evidence/a6_threshold_grid/comparison_with_a5.txt)).
+
+**Rolling back.** `git checkout <earlier commit>` and reinstall from that commit's requirements.txt. Every result file is plain CSV with a `schema_version` column, so an older version can still read every row written so far, all of which are schema version 1. If a future change raises the schema version (11.5), an older checkout must not resume a folder written by the newer one, and grid.lock already prevents that, because the two code versions differ.
+
+### 11.5 One likely change: adding the KLL sketch
+
+Semester II adds KLL (Section 1, milestone M3 below), so this is the change most likely to happen first. KLL differs from DDSketch in two ways that reach every layer. Its error guarantee is on rank, not on value: [Apache DataSketches](https://datasketches.apache.org/docs/KLL/KLLAccuracyAndSize.html) states its accuracy as rank error set by a parameter k. And it is randomized. A side check on December 14 built the same KLL sketch twice in two processes with the `datasketches` 5.2.0 Python package and got different bytes and p99 values of 98,998 and 99,003 against an exact 98,999 ([evidence/a6_kll_repeatability.txt](evidence/a6_kll_repeatability.txt), script [experiments/kll_repeatability.py](experiments/kll_repeatability.py)). Byte identical reruns are what F4 and C5 rest on, so this is the part of the change that needs a decision before any code.
+
+| Layer | What changes | What stays |
+|---|---|---|
+| Components | Host builder: a `kll` method that builds a KLL sketch with k chosen so its serialized size fits the budget. Coordinator: a third merge path that merges KLL sketches. Scorer: a rank error column, because KLL promises rank error, and the C4 bound check written for rank | Run controller, data source, partitioner, exact reference and the protected save. None of them knows which methods exist |
+| Interfaces | `SummaryEnvelope.method` gains `"kll"`, and the envelope gets a `k` field. `alpha` and `bin_cap` stay empty for KLL, as they are for the sample. Check 7 (`PARAMETER_MISMATCH`) compares `k`, and check 9 (`BUDGET_EXCEEDED`) uses KLL's own size in bytes. A new digest function hashes the sketch's serialized bytes | `submit`, `close` and `answer` keep their signatures and outcome codes, so every fault plan test still applies |
+| Data | ResultRow gains `kll` rows, so a setting has 4 methods × 4 quantiles = 16 rows, and new columns `k` and `rank_error`. `ROWS_PER_SETTING` and the part check change from 12 to 16, and `schema_version` becomes 2. Repeatability needs one of two choices, recorded as a decision before M3 starts: a KLL of my own with a seed taken from the setting seed and host ID, as the sample's is, which keeps C5 byte identical and overlaps M4; or the package's KLL with C5 and F4 compared by value within the rank error for KLL rows only | Setting keys, grid hashes and every existing column |
+| Tests | T2 covers KLL bytes, and a new test checks the repeatability choice above; T6 checks merge order with a tolerance, because a randomized merge is equal only in distribution; T7 and T8 run their fault plans with the KLL method; T9 gets a rank error version; T4 and T15 expect 16 rows per setting, and T15's comparison follows the repeatability choice | T1, T3's DDSketch values and every coordinator contract test |
+| Old records | Schema 1 folders keep 12 rows and stay readable. The summary scripts read `schema_version` and skip KLL columns when they are absent. A schema 2 run never resumes a schema 1 folder, because its code version differs | Every Assignment 5 and 6 evidence file |
+| Rollback | Revert the KLL commit. Schema 2 folders made meanwhile are left as they are, and the older code refuses them through grid.lock | |
+
+The risk in this change is the part check: if `ROWS_PER_SETTING` changed without `schema_version`, a resumed schema 1 folder would mark every committed part as invalid and recompute it. That is safe but wasteful, and the version check stops it before it starts.
+
+### 11.6 Main risks
+
+| Risk | Early sign | Response or fallback | Status after Assignment 6 |
+|---|---|---|---|
+| No real data result: the Alibaba file is still not downloaded (A2, F5, T5) | Section 9.1 step 8 still blocked at the start of Semester II | Milestone M1 below is the first action. If the 3 minute file has fewer than 1,000 calls per container, use the real latencies with the synthetic traffic splits, labeled as such | Open. The most important unresolved risk |
+| The digest and the fast builder read private fields of the ddsketch package (`_store`, `_zero_count`, `_mapping`) | A test failure after an upgrade | ddsketch 3.0.1 is pinned, every private access is in `fleetsim/hosts.py`, and T2 and T16 check exact digests and bins, so CI fails loudly | Mitigated |
+| A bug in the coordinator produces believable numbers | Any `within_bound` false at 8 KiB or 32 KiB | C4 bound check, the T7 sensitivity run, the exact reference on every row | Watched. No such row in 640 settings (10.14) |
+| Results so far come from a Linux sandbox and CI, not from my laptop | Q3 and Q4 are defined on my laptop | Tests, the ordinary example and the crash demo were reproduced on my MacBook Air (10.15). The full grid and the benchmark were not | Partly open |
+| The grid misses the 30 minute target (Q3) | Seconds per setting in timing.csv | The numpy builder (10.13). Resume lets a grid span sessions | Retired in the sandbox (10.14) |
+| Averaging shows no error on synthetic data | Averaging rows close to exact | The slow small host case | Retired: averaging is 11.9 percent off at 64 hosts in that case and flips 5 page decisions (10.11) |
+| numpy changes its random number streams | A byte comparison fails across versions while values agree | Record versions in the run log. Across versions, compare values within a tolerance instead of bytes | Watched |
+| The single process design hides real network behavior such as timeouts | Questions in reviews | State it with every result. Late and lost reports are modeled by the fault plan only | Accepted by design (A1, Decision 2) |
+
+### 11.7 Responsible design
+
+| Concern | Who or what is affected | Choice it led to |
+|---|---|---|
+| A wrong fleet number reaches a person | The on call engineer is woken by a false page or misses a real slowdown (Section 1) | Q5 judges each method by the page decision, not only by percent error. Every answer states its coverage (C3), so a partial number is never shown as the fleet. The results say plainly that averaging is accurate when hosts are alike and wrong when one small host is slow, instead of claiming it is always wrong |
+| Overclaiming | Readers of the decision guide | Every result names its scale, data and machine. Simulated hosts are called objects in one process, never servers. No claim of hyperscale (Section 1 exclusions) |
+| Data with no license | Alibaba, the trace's owner | The trace is never committed (M3, `.gitignore`). Only the download steps and derived numbers will be |
+| Personal data | Nobody | None is collected. Latencies are synthetic and hosts are integers. The Alibaba trace has container IDs, not user data, and HostMap stays on local disk |
+| Reuse and credit | Authors of DDSketch, NumPy, the course template and the sources in Section 12 | The packages are pinned and cited: ddsketch is under the Apache license, numpy under BSD and pytest under MIT, according to their package metadata. The Assistance and reuse note in Section 12 lists what came from where |
+| Computing resources | My laptop and GitHub's CI runners | The numpy builder cut grid time about 4.8 times. CI runs only the small grid and the small benchmark, about 30 seconds per push. Raw latencies are generated from seeds instead of stored, so no 80 MB data files are committed |
+
+### 11.8 Maintenance considerations
+
+- **Adding a method** follows Section 11.5: one host builder, one digest, one merge path, its checks in the coordinator, and a schema version change if the row layout changes.
 - **Changing the result row** means raising `schema_version`, so rows from two layouts are never combined.
 - **Changing the grid** creates a new output folder through the grid hash. Old results stay as they were.
 - **Figures** are drawn by scripts in `assets/` and `experiments/`, so a changed number is fixed by rerunning the script, not by hand.
-- **The design document** must change in the same commit as any code change to a record, a check or an error code, so Sections 5 to 8 never describe behavior the code does not have.
+- **The design document** changes in the same commit as any code change to a record, a check or an error code, so Sections 5 to 8 never describe behavior the code does not have.
 
-### 11.4 Future work
+### 11.9 Semester II milestones
 
-Semester II adds KLL and t digest, a simple query layer over merged summaries, bursty traffic, a second dataset, and possibly real processes that send serialized sketches, which would make late and lost reports real rather than injected.
+The plan keeps the project's question: which mergeable summary gives a fleet answer close enough to act on, at what memory. Essential milestones answer it on real data with a second sketch family. Optional ones widen it.
+
+| Milestone | Depends on | Completion evidence | Essential or optional | Weeks |
+|---|---|---|---|---|
+| M1 Real data: download one 3 minute Alibaba CallGraph file, count calls per container (A2), build the loader and HostMap, pass T5 | Nothing. Needs only the download on my laptop | `evidence/` holds the A2 count table and a T5 run in which kept plus dropped rows equal rows read. The loader is in CI with a small synthetic file in the trace's format | Essential | 1 to 2 |
+| M2 Real data runs: the threshold and full grid shapes on the Alibaba latencies, with the containers as hosts or with the synthetic splits if A2 fails | M1 | Result rows with `dataset` "alibaba" and a short comparison with the synthetic results, including whether the real data spans more than DDSketch's covered range (S5) | Essential | 3 |
+| M3 KLL as a fourth method (Section 11.5) | Schema version 2 and the repeatability decision in 11.5 | T2, T6, T7, T8 and T15 pass for KLL. A full grid with KLL rows, and the error against memory chart redrawn with four methods | Essential | 3 to 5 |
+| M4 A minimal mergeable sketch of my own, validated against DDSketch | M3's test layout | Bin for bin agreement with DDSketch on T16's inputs, or documented differences with a reason | Essential (Semester II scope in Section 1) | 5 to 6 |
+| M5 Bursty traffic: a skew case where host shares change from one time window to the next | A `window` field in the setting and the data source. Nothing else | A grid case with bursts and its result rows | Essential | 6 to 7 |
+| M6 Simple query layer: answer a quantile for a chosen time window and host group from merged summaries | M5 for the windows, M3 so it serves more than one method | A query test that matches the exact answer for 3 windows and 2 groups within each method's bound | Essential | 7 to 9 |
+| M7 t digest as a fifth method | M3 | As for M3 | Optional | 9 |
+| M8 Hosts as separate processes sending serialized sketches (Decision 2 fallback) | My own encoder, because the package's decoder drops the bin cap (Section 9.3) | Lost and late reports measured with real messages | Optional | 10 |
+| M9 Decision guide: which summary for which data shape and accuracy target | M2, M3, M6 | A written guide whose every recommendation links to result rows | Essential | 11 to 12 |
+
+**Fallbacks.** If the Alibaba file cannot be downloaded or fails A2, M2 runs on another public trace with per request latencies, or the guide states that its results are synthetic only. If KLL's Python package cannot meet the budget accounting, M3 uses the classic quantiles sketch from the same package. M7 and M8 are dropped first if time runs short.
+
+**First action.** Download one 3 minute CallGraph file and count calls per container for the five busiest microservices. Done when `evidence/s2_alibaba_a2_count.txt` is committed and says whether at least one microservice has 1,000 or more calls in each of at least 4 containers.
 
 ## 12 Revision history and references
 
@@ -1248,6 +1481,7 @@ Semester II adds KLL and t digest, a simple query layer over merged summaries, b
 | November 20, 2026 | Assignment 3: selected merged DDSketch with averaging and uniform sampling as baselines, and left the fixed bucket histogram for Semester II. Wrote Decision 1 (coarser α sized to the budget) and Decision 2 (hosts as objects in one process). Added Section 4 with context and architecture views (Figures 3 and 4) and a request trace, Section 5 with the component table and the fleet quantile contract, and Section 9 with the smallest implementation path, experiment F1 and side check S1. Changed the Section 2 memory budget to count DDSketch bins over the occupied range, and updated Q1, the F3 test and the Section 3 DDSketch row to match the selection. Reran F1 and S1 on my laptop and updated the Q3 projection to its run time | F1 showed collapsing the lowest bins at α = 0.01 gives p99 errors up to 15,155 percent at 512 bytes, while a coarser α stayed inside its bound. S1 showed the package's serialized sketch cannot be merged back into a capped sketch. F1 also showed allocated bins can exceed the budget while occupied bins do not |
 | November 23, 2026 | Answered the Assignment 2 feedback: F2 and T2 now exempt the exact reference from the budget, Section 2 defines a nearest rank scoring reference and a separate bound check reference used by C4, Section 3 and Decision 1 state the range condition behind the 461 bin estimate and what out of range values do, Section 9.2 reports represented range and bin use and adds Figure 5, and Section 1 marks the real operator impact as assumed. Trimmed the progress note to 100 to 150 words and added the feedback response record below | Professor's Assignment 2 feedback (94/100, November 19) and the Assignment 3 rubric |
 | November 30, 2026 | Assignment 4: completed Section 6 (records, relationships, persistence, ownership, rules U1 to U9), Section 7 (pseudocode for the coordinator, one setting and the protected save, with normal and two interrupted sequences, Figures 7 and 8), Section 8 (six adverse scenarios, three misuse cases, S3 selected for demonstration), and drafted Sections 10 and 11. Split the Section 5.2 operation into `submit`, `close` and `answer`, added the digest, `ALREADY_ACCEPTED`, `LATE_AFTER_CLOSE`, `WRONG_RUN` and `DIGEST_MISMATCH`, and resolved the five open items listed there. Added C5 and its reason to Section 2, changed C2's acceptance check so an identical resend is acknowledged rather than rejected, and changed Q4 to time from the first submitted summary. Refined Section 9.1 with dependencies and status, and added the 9.5 desk check, Figure 6, and an updated Figure 4. A final review the same day added the threshold target, Alibaba source and fault plan to the setting key, made the crash hook a run option so resumed results stay comparable, completed the pseudocode for the sample method, checked every committed part on resume, versioned uncommitted code by its diff, added the traceability table in 10.6, and cited the SRE book for the paging steps in Section 1 | Writing the data and algorithm design showed that rejecting every repeated host ID cannot tell a harmless resend after a lost reply from a conflicting report, and that nothing protected results from a crash during the 38 minute grid. Merging on arrival also made the old Q4 timing measure almost nothing. The desk check confirmed every example value used in Sections 5 to 8 |
+| December 14, 2026 | Assignment 6: resolved the three most important prototype gaps. Built the slow small host case (Sections 2, 6.1, 7.2, T17) and ran it on the threshold cases, where averaging failed Q5. Replaced the one value at a time sketch builder with a numpy builder proven identical (T16, Section 10.13), which made the full 640 setting grid fit the 30 minute target, then ran that grid for Q1 to Q3 (Section 10.14, Figure 9). Reran every Assignment 5 test, the T15 demonstration, the benchmark and the CI check at the new revision. Completed Section 11: startup, diagnosis, recovery with a worked procedure, update and rollback, the KLL change analysis with a side check that found KLL builds are not repeatable, risks, responsible design and Semester II milestones. Added status labels to every requirement and the final traceability in Section 10.16, updated Sections 1 to 9, the README, the feedback record and the references | The Assignment 5 correction plan in Section 10.12 named these gaps. Evidence in `evidence/a6_*` |
 | December 7, 2026 | Assignment 5: built the simulator as the `fleetsim` package with `run_grid.py`, 27 tests, the Q4 benchmark, the T15 demonstration script, README run instructions and a GitHub Actions workflow. Added Section 9.6 (working path), 9.7 (CI record) and Sections 10.7 to 10.12 (normal and adverse test evidence, other results, benchmark, threshold cases, failures and plan), and rewrote 11.1 as startup and recovery. Reconciled Sections 5 to 8 with the code: the sample quantile read, no bound on a partial answer, `merge_seconds` moved to timing.csv, the explicit delivery loop in 7.2, the narrower dirty hash and the renamed results.csv in 7.3, and the missing `.gitignore`. Narrowed the Section 1 claim to hosts whose latencies differ | The code ran every Section 10 test except T5, and the threshold grid showed that averaging is accurate when all hosts share one distribution. Evidence in `evidence/a5_*` |
 
 ### Feedback response record
@@ -1256,30 +1490,32 @@ Semester II adds KLL and t digest, a simple query layer over merged summaries, b
 |---|---|---|---|
 | Say how many servers are simulated | Tanvir Islam, peer review before Assignment 2 | Sections 1 and 2 fix 4, 16, 64 and 256 simulated hosts, and Section 4 shows they are objects in one process (Decision 2) | Resolved |
 | Say how much memory is tested | Tanvir Islam, peer review before Assignment 2 | Section 2 fixes 512 bytes, 2 KiB, 8 KiB and 32 KiB per host, and experiment F1 (Section 9) tested all four, which led to Decision 1 | Resolved |
-| Add real world data | Tanvir Islam, peer review before Assignment 2 | The Alibaba 2022 microservices trace is named in Sections 1 and 2, has a loader in Sections 4 and 5, and is step 7 of the implementation path | Partly resolved: the file is still not downloaded, so assumption A2 (at least 1,000 calls per container) is unchecked and the loader is not built. Section 9.6 lists it as blocked |
+| Add real world data | Tanvir Islam, peer review before Assignment 2 | The Alibaba 2022 microservices trace is named in Sections 1 and 2, has a loader in Sections 4 and 5, and is step 8 of the implementation path | **Deferred, with a plan.** The file is still not downloaded, so A2 is unchecked and the loader is not built. It is Semester II milestone M1 with a completion test and a fallback (Section 11.9), and every Semester I result is labeled synthetic (Sections 1 and 10.16). Not done in Semester I because the download is a manual step on my laptop and the trace has no license to commit |
 | Make the worked example reproducible | Professor, Assignment 1 feedback | Section 1 lists every request behind the example. The same example is the request trace in Section 4.4 and contract example 1 in Section 5.2, where the merged answer was run: 49.90 ms against an exact 50 ms | Resolved |
-| Show that averaging per host percentiles is real practice, or narrow the claim | Professor, Assignment 1 feedback | Section 1 cites the GOV.UK dashboard fix and Datadog's statement | Resolved for the practice. Assignment 5 observed that averaging is accurate when all hosts share one distribution (Section 10.11), so Section 1 now claims the error only for hosts whose latencies differ |
-| Tie the acceptable error to the on call decision | Professor, Assignment 1 feedback | Q5 sets the 300 ms page decision tolerance before testing, and the scorer in Sections 4 and 5 records decision flips | Resolved as a target. Its workload ran once in Assignment 5: DDSketch made no flip outside 297 to 303 ms and the sample made one (Section 10.11). Judged in Assignment 6 |
-| Add evidence for the specific operator workflow (P −1) | Professor, Assignment 2 feedback | Section 1 says the arithmetic error is certain for the invented data, while waking a real operator is an assumption. Assignment 4 adds Google's SRE book, which documents paging a human on latency and watching the 99th percentile, so steps 4 and 5 of Figure 1 are now Documented | Partly resolved: paging on a latency percentile is documented, but I still have no account of an averaged fleet p99 paging someone, so that link stays Assumed and the project's claim stays an evaluation of synthetic error and cost |
+| Show that averaging per host percentiles is real practice, or narrow the claim | Professor, Assignment 1 feedback | Section 1 cites the GOV.UK dashboard fix and Datadog's statement | **Resolved.** Assignment 5 observed that averaging is accurate when all hosts share one distribution, so Section 1 claims the error only for hosts whose latencies differ. Assignment 6 measured that case: 11.9 percent at 64 hosts and 5 false pages (Sections 1 and 10.11) |
+| Tie the acceptable error to the on call decision | Professor, Assignment 1 feedback | Q5 sets the 300 ms page decision tolerance before testing, and the scorer in Sections 4 and 5 records decision flips | **Resolved.** T14 was judged in Assignment 6 on two traffic shapes: merged DDSketch met Q5 on both, the sample failed once on one, and averaging failed on the slow small host (Section 10.11) |
+| Add evidence for the specific operator workflow (P −1) | Professor, Assignment 2 feedback | Section 1 says the arithmetic error is certain for the invented data, while waking a real operator is an assumption. Assignment 4 adds Google's SRE book, which documents paging a human on latency and watching the 99th percentile, so steps 4 and 5 of Figure 1 are now Documented | **Partly resolved, remainder not adopted.** Paging on a latency percentile is documented. An account of an averaged fleet p99 paging someone would need a real team's incident records, which a course project cannot observe, so the link stays labeled Assumed, and the claim is limited to the measured error and the page decision it would cause (Section 1, Section 11.7) |
 | Exempt the exact reference from the summary budget in F2 and T2 (R −2) | Professor, Assignment 2 feedback | F2 and T2 now budget only the three candidate summaries and state that the exact reference is exempt, matching Section 3 | Resolved |
 | Align T3 with the 49.5 to 50.5 ms range and label the rank conventions (V −2) | Professor, Assignment 2 feedback | T3 accepts 49.5 to 50.5 ms with 2 of 2 hosts and 1,001,000 requests (measured 49.90 ms in Section 5.2). Section 2 defines the nearest rank scoring reference and the package rank bound check reference, and C4 names which it uses | Resolved |
-| Qualify the 8 KiB bin estimate for values outside 1 ms to 10 s (A −1) | Professor, Assignment 2 feedback | Section 3 states the 10,000 to 1 range condition. Decision 1 defines what out of range values do to memory and to the bound. Section 9.2 reports the represented range and bin use measured in F1 | Resolved for the synthetic data. Real Alibaba ranges are unchecked until A2 |
+| Qualify the 8 KiB bin estimate for values outside 1 ms to 10 s (A −1) | Professor, Assignment 2 feedback | Section 3 states the 10,000 to 1 range condition. Decision 1 defines what out of range values do to memory and to the bound. Section 9.2 reports the represented range and bin use measured in F1 | Resolved for the synthetic data. Real Alibaba ranges are **deferred** to milestone M2, where S5 flags any quantile below the covered range |
 | Show the merge interface and a small feasibility result, keeping simulated hosts distinct from servers | Professor, Assignment 2 next revision note | Section 5.2 contract, experiment F1 in Section 9.2, and Section 4.3 labels hosts as objects, not machines | Resolved |
 | Use one checked example and a compact comparison graphic, leaving time for architecture and evidence | Professor, Assignment 2 presentation feedback | Figure 5 summarizes F1 in one chart, and the ordinary example is reused as the single traced request | Resolved for this presentation |
 | Report the bound check flag and the represented range with the results (follow up to A −1) | Professor, Assignment 2 feedback, carried as an open question in Assignment 3 | The ResultRow in Section 6.1 has `bound_applies`, `within_bound`, `bound_ref_ms` and `lowest_uncollapsed_ms` on every row, and S5 in Section 8 says how a collapsed quantile is reported | Resolved. Every DDSketch row carries both, and all 100 DDSketch rows of the threshold grid have `bound_applies` and `within_bound` true (Section 10.11) |
 | Written feedback on Assignment 3 | Professor | None received by November 30. The Assignment 2 feedback above is the latest, and each status was rechecked against this version | Nothing new to resolve |
 | Written feedback on Assignment 4 | Professor | None received by December 6. Every status above was rechecked against the working code | Nothing new to resolve |
+| Written feedback on Assignment 5 | Professor | None received by December 14. Every status above was rechecked against the Assignment 6 code and evidence | Nothing new to resolve |
+| Averaging did not fail on the threshold grid, the grid was too slow, nothing ran on my laptop, no real data | My own Assignment 5 correction plan (Section 10.12) | Slow small host case (10.11), numpy builder and full grid (10.13, 10.14), laptop rerun (10.15), Alibaba deferred to M1 | Three resolved or partly resolved, one deferred, each with its status in Section 10.12 |
 | Three helpers left undefined in 7.2, and the sample method's quantile read left unspecified | My own review after the Assignment 4 commit | Section 7.2 now spells out the delivery loop, and Section 5.2 defines the weighted nearest rank read. Both match the code | Resolved |
 
 | Open question | Why it matters | Next action |
 |---|---|---|
-| Does one 3 minute Alibaba file give at least 1,000 calls per container, and is traffic across those containers uneven? | Too few calls make p99 meaningless, and an even split would hide the averaging error | Still open. Download one file on my laptop and count calls per container (A2). If traffic is even, split the real latencies with the synthetic skews and label those runs |
-| Will the full grid finish within the 30 minutes in Q3? | The threshold grid observed 6.1 seconds per setting, which projects about 65 minutes (Section 9.4) | Build sketches from numpy bin counts and check the bins match (10.12), then measure the full grid on my laptop. Resume lets one grid span several sessions. If it still misses: reuse one generated dataset, run hosts in parallel processes (Decision 2 fallback), or revise Q3 with the measured time |
-| How large is the averaging error when hosts differ, and at what skew does it change the page decision? | Section 10.11 found almost no averaging error when hosts share one distribution | Build the slow small host case of Section 2 and run it on the threshold cases first |
-| Should the coordinator wait for a missing host before `close()`? | Waiting gives a complete answer more often, but a late answer is an old number (Q4) | In the simulator the fault plan decides. Revisit only if Semester II adds real network delay |
-| Will reading the ddsketch package's private fields for the digest survive an upgrade? | Retry detection depends on reading the bins correctly | Pinned to 3.0.1 in requirements.txt, all access in `fleetsim/hosts.py`, and T2 checks exact digests in CI (Section 11.2) |
+| Does one 3 minute Alibaba file give at least 1,000 calls per container, and is traffic across those containers uneven? | Too few calls make p99 meaningless, and an even split would hide the averaging error | Still open. Semester II milestone M1, the first action in Section 11.9 |
+| Does the full grid finish in 30 minutes on my laptop, and does Q4 hold there? | Both targets are defined on my laptop, and both were met only in the sandbox | Run `config/full_grid.json` and the benchmark on my MacBook Air and commit the output |
+| How should KLL's randomized builds fit the byte identical rules F4 and C5? | Two builds of the same data differed (Section 11.5) | Decide between a seeded KLL of my own and a value comparison within rank error, before milestone M3 |
+| Should the coordinator wait for a missing host before `close()`? | Waiting gives a complete answer more often, but a late answer is an old number (Q4) | Deferred. In the simulator the fault plan decides. Revisit only if milestone M8 adds real network delay |
+| Will reading the ddsketch package's private fields survive an upgrade? | Retry detection and the fast builder depend on reading the bins correctly | Pinned to 3.0.1, all access in `fleetsim/hosts.py`, and T2 and T16 check exact digests and bins in CI (Section 11.6) |
 
-**Assistance and reuse:** The document structure comes from the course design document template, and the requirement types and table layouts in Sections 2 and 3 follow Chapters 5 and 6 of the course guide. Figures 1 to 4 were drawn for this document, and their editable sources are listed below. Section 3 decision records, the Section 4 views and the Section 9 feasibility record follow Chapters 6, 7 and 11 of the course guide, and Sections 6 to 8 and 10 follow Chapters 8 to 10 and the test planning guidance in Chapter 12. Figures 6 to 8 were drawn for this document by [assets/make_sequences.py](assets/make_sequences.py). The simulator in `fleetsim/` reuses the ddsketch package and the digest and byte count helpers of my Assignment 4 desk check, and its CI workflow follows the same GitHub Actions layout my group mate Tanvir Islam used on his branch. Outside sources are cited where they are used and listed in References.
+**Assistance and reuse:** The document structure comes from the course design document template, and the requirement types and table layouts in Sections 2 and 3 follow Chapters 5 and 6 of the course guide. Figures 1 to 4 were drawn for this document, and their editable sources are listed below. Section 3 decision records, the Section 4 views and the Section 9 feasibility record follow Chapters 6, 7 and 11 of the course guide, and Sections 6 to 8 and 10 follow Chapters 8 to 10 and the test planning guidance in Chapter 12. Figures 6 to 8 were drawn for this document by [assets/make_sequences.py](assets/make_sequences.py). The simulator in `fleetsim/` reuses the ddsketch package and the digest and byte count helpers of my Assignment 4 desk check, and its CI workflow follows the same GitHub Actions layout my group mate Tanvir Islam used on his branch. The Assignment 6 builder calls the ddsketch package's own mapping and store, so the bin rules are the package's, not mine. Section 11 follows Chapter 13 of the course guide, and Figure 9 was drawn with matplotlib by [experiments/plot_full_grid.py](experiments/plot_full_grid.py). Outside sources are cited where they are used and listed in References.
 
 ### References
 
@@ -1299,7 +1535,11 @@ Semester II adds KLL and t digest, a simple query layer over merged summaries, b
 | Apple, [fsync(2) manual page](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/fsync.2.html), Mac OS X manual, accessed November 30, 2026 | On macOS, `fsync` does not ask the drive to flush its own cache. Applications that need that guarantee use the `F_FULLFSYNC` fcntl. Supports the resume check in Section 7.3 | Page read. It also warns that after a power loss later writes may survive while earlier ones do not, which is the case the resume check covers |
 | Beyer, Jones, Petoff and Murphy (eds.), [Site Reliability Engineering, Chapter 6: Monitoring Distributed Systems](https://sre.google/sre-book/monitoring-distributed-systems/), O'Reilly, 2016, accessed November 30, 2026 | Latency is one of four golden signals, teams page a human when one is problematic, the 99th percentile response time is a signal to watch, and latencies should be collected as bucketed counts rather than averaged. Supports steps 4 and 5 of Figure 1 and the evidence table in Section 1 | Chapter read and wording checked |
 | Python Software Foundation, [os module documentation](https://docs.python.org/3/library/os.html), Python 3, accessed November 30, 2026 | `os.replace` and `os.rename` are atomic when they succeed, which is a POSIX requirement, and `os.fsync` after `flush` writes a file's buffers to disk. Supports the protected save in Section 7.3 | Entries read and wording checked |
-| NumPy Developers, [NumPy](https://numpy.org/), versions 2.5.5 (my laptop) and 2.5.3 | Seeded data generation and sorting for the exact reference | Used in F1, with identical results on both versions |
+| NumPy Developers, [NumPy](https://numpy.org/), versions 2.5.5 (my laptop) and 2.5.3 | Seeded data generation and sorting for the exact reference, and the bin key computation of the Assignment 6 builder | Used in F1, with identical results on both versions |
+| Zohar Karnin, Kevin Lang and Edo Liberty, [Optimal Quantile Approximation in Streams](https://arxiv.org/abs/1603.05346), FOCS 2016 | The KLL sketch: an additive rank error guarantee and a fully mergeable version. Supports the KLL change in Section 11.5 and milestone M3 | Abstract read |
+| Ted Dunning and Otmar Ertl, [Computing Extremely Accurate Quantiles Using t-Digests](https://arxiv.org/abs/1902.04023), arXiv 1902.04023, 2019 | The t digest: accuracy relative to the distance from the median, and summaries that can be combined. Supports optional milestone M7 | Abstract read |
+| Apache DataSketches, [KLL Sketch Accuracy and Size](https://datasketches.apache.org/docs/KLL/KLLAccuracyAndSize.html), accessed December 14, 2026, and the [datasketches](https://pypi.org/project/datasketches/) Python package, version 5.2.0 | KLL accuracy is stated as rank error set by k (default 200). The package was used for the Section 11.5 repeatability check | Page read. Package installed in a separate environment and run, not added to requirements.txt |
+| The Matplotlib development team, [Matplotlib](https://matplotlib.org/) | Draws Figures 5 and 9 | Used by the plotting scripts only, not by the simulator |
 
 ### Supporting media and evidence
 
@@ -1314,24 +1554,30 @@ Semester II adds KLL and t digest, a simple query layer over merged summaries, b
 | [assets/data_records.png](assets/data_records.png), [assets/sequence_retry.png](assets/sequence_retry.png) and [assets/sequence_resume.png](assets/sequence_resume.png), with SVG sources and the generator [assets/make_sequences.py](assets/make_sequences.py) | Figures 6 to 8: records, the lost reply sequence and the killed save sequence |
 | [experiments/desk_check_a4.py](experiments/desk_check_a4.py) and [evidence/desk_check_a4.txt](evidence/desk_check_a4.txt) | The Section 9.5 desk check of the Section 7 pseudocode |
 | [fleetsim/](fleetsim/), [run_grid.py](run_grid.py), [config/](config/), [requirements.txt](requirements.txt) and [README.md](README.md#running-the-simulator) | The simulator, its grid files and its run instructions (Section 9.6) |
-| [tests/test_fleetsim.py](tests/test_fleetsim.py) and [evidence/a5_tests.txt](evidence/a5_tests.txt) | The 27 tests and their output (Sections 10.7 to 10.9) |
+| [tests/test_fleetsim.py](tests/test_fleetsim.py), [evidence/a5_tests.txt](evidence/a5_tests.txt) and [evidence/a6_tests.txt](evidence/a6_tests.txt) | The tests and their output: 27 in Assignment 5, 39 in Assignment 6 (Sections 10.7 to 10.9) |
 | [evidence/a5_ordinary_example/](evidence/a5_ordinary_example/) and [evidence/a5_fault_cases/](evidence/a5_fault_cases/) | Normal test T3 and the fault case runs, with result rows and run logs |
 | [experiments/demo_t15.py](experiments/demo_t15.py), [evidence/a5_crash_resume.txt](evidence/a5_crash_resume.txt) and [evidence/a5_version_changed.txt](evidence/a5_version_changed.txt) | Adverse test T15 and its negative cases (Section 10.8) |
 | [evidence/a5_threshold_grid/](evidence/a5_threshold_grid/) with [experiments/summarize_threshold.py](experiments/summarize_threshold.py) | Run A of the threshold grid: 300 rows, run log, timing and summary (Sections 9.4 and 10.11) |
 | [bench/q4_answer_speed.py](bench/q4_answer_speed.py), [evidence/a5_q4_answer_speed.txt](evidence/a5_q4_answer_speed.txt) and [evidence/a5_q4_answer_speed.csv](evidence/a5_q4_answer_speed.csv) | The Q4 benchmark and its raw timings (Section 10.10) |
-| [.github/workflows/ci-zihad.yml](.github/workflows/ci-zihad.yml) and [evidence/a5_ci_run.txt](evidence/a5_ci_run.txt) | The CI workflow and the recorded run (Section 9.7) |
+| [.github/workflows/ci-zihad.yml](.github/workflows/ci-zihad.yml), [evidence/a5_ci_run.txt](evidence/a5_ci_run.txt) and [evidence/a6_ci_run.txt](evidence/a6_ci_run.txt) | The CI workflow and the recorded runs (Section 9.7) |
+| [evidence/a6_tests.txt](evidence/a6_tests.txt), [evidence/a6_ordinary_example/](evidence/a6_ordinary_example/), [evidence/a6_fault_cases/](evidence/a6_fault_cases/) and [evidence/a6_crash_resume.txt](evidence/a6_crash_resume.txt) | Assignment 6 reruns of the 39 tests, T3, the fault cases and T15 (Sections 10.7 to 10.9) |
+| [evidence/a6_threshold_grid/](evidence/a6_threshold_grid/) with its comparison file, and [evidence/a6_slow_small_threshold/](evidence/a6_slow_small_threshold/) | T14 on both traffic shapes and the builder check (Sections 10.11 and 10.13) |
+| [config/full_grid.json](config/full_grid.json), [evidence/a6_full_grid/](evidence/a6_full_grid/), [experiments/summarize_full_grid.py](experiments/summarize_full_grid.py) | The 640 setting grid, its rows, log, timings and summary (Section 10.14) |
+| [assets/full_grid_results.png](assets/full_grid_results.png), with [assets/full_grid_results.svg](assets/full_grid_results.svg) and the generator [experiments/plot_full_grid.py](experiments/plot_full_grid.py) | Figure 9 |
+| [bench/q4_answer_speed.py](bench/q4_answer_speed.py), [evidence/a6_q4_answer_speed.txt](evidence/a6_q4_answer_speed.txt) and [evidence/a6_q4_answer_speed.csv](evidence/a6_q4_answer_speed.csv) | The Assignment 6 benchmark rerun (Section 10.10) |
+| [experiments/kll_repeatability.py](experiments/kll_repeatability.py) and [evidence/a6_kll_repeatability.txt](evidence/a6_kll_repeatability.txt) | The KLL side check (Section 11.5) |
 
-The `evidence/` directory holds the Assignment 3 feasibility results, the Assignment 4 desk check and, from Assignment 5, simulator output, test output, the crash and resume demonstration, the benchmark and the CI record. Files from Assignment 5 start with `a5_`. Every result row names the code revision that produced it.
+The `evidence/` directory holds the Assignment 3 feasibility results, the Assignment 4 desk check and, from Assignments 5 and 6, simulator output, test output, the crash and resume demonstrations, the benchmarks and the CI records. Files start with `a5_` or `a6_`, and Assignment 5 files are kept unchanged so the two can be compared. Every result row names the code revision that produced it. There is no video.
 
 ### Final document check
 
-- [ ] Terms and examples make the project understandable to a beginner.
+- [x] Terms and examples make the project understandable to a beginner.
 - [x] All twelve sections contain project specific content.
 - [x] Requirements connect to design and tests.
 - [x] Architecture, components, data, and algorithms agree.
 - [x] Targets and plans are separate from observations.
 - [x] Tables, images, pseudocode, references, and evidence links render correctly.
-- [ ] Images have alternative text, captions, and readable labels.
+- [x] Images have alternative text, captions, and readable labels.
 - [x] Run instructions and evidence support reproduction.
 - [ ] I am prepared to present my work and orally review the same selected group mate.
 - [x] Remaining work and maintenance needs are explicit.

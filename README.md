@@ -12,7 +12,7 @@ The simulator answers a fleet p99 from simulated hosts in three ways (merged DDS
 
 ### Setup
 
-Requires Python 3.10 or newer. Tested with Python 3.12 (GitHub Actions) and 3.13 (Linux). Commands are run from the repository's top folder.
+Requires Python 3.10 or newer. Tested with Python 3.12 (GitHub Actions), 3.13 (Linux) and 3.12.1 on a MacBook Air. Commands are run from the repository's top folder. To reproduce a saved result exactly, check out the revision in its `code_version` column first (Assignment 6 evidence: `aa7512697d7c`).
 
 ```bash
 python3 -m venv .venv
@@ -30,21 +30,27 @@ This is the two host example from DESIGN.md Sections 1 and 2. It prints one line
 
 ### Other grids
 
-| Command | What it runs | Time on a laptop |
+Times below were measured in a Linux sandbox with 2 virtual CPUs (DESIGN.md Section 10). A recent laptop should be similar or faster.
+
+| Command | What it runs | Time |
 |---|---|---|
 | `python3 run_grid.py config/fault_cases.json` | Lost reply and resend, conflicting report, dropped host, late host | About 2 s |
 | `python3 run_grid.py config/ci_grid.json` | 8 small settings (tests T4 and T15 use it) | About 1 s |
-| `python3 run_grid.py config/threshold_grid.json` | The 25 threshold settings, 10,000,000 latencies each | About 2.5 min |
+| `python3 run_grid.py config/threshold_grid.json` | The 25 threshold settings (Q5), 10,000,000 latencies each, all hosts alike | About 35 s |
+| `python3 run_grid.py config/slow_small_threshold_grid.json` | The same 25 settings with one small host 10 times slower, where averaging fails | About 35 s |
+| `python3 run_grid.py config/full_grid.json` | The full synthetic grid: 640 settings (Q1 to Q3) | About 14 min |
+
+Summaries: `python3 experiments/summarize_threshold.py out/<hash>/results.csv` and `python3 experiments/summarize_full_grid.py out/<hash>`. Figure 9 in DESIGN.md is drawn by `python3 experiments/plot_full_grid.py <results.csv>` (needs matplotlib).
 
 Output goes to `out/<grid hash>/`: one part file per setting in `parts/`, `results.csv` (12 rows per setting), `run_log.txt` and `timing.csv`. `out/` is ignored by Git; selected results are copied to `evidence/`.
 
 ### Tests and benchmark
 
 ```bash
-python3 -m pytest -v                        # tests from DESIGN.md Section 10, about 10 s
-python3 bench/q4_answer_speed.py            # Q4 answer speed, 10M and 20M latencies, about 2 min
+python3 -m pytest -v                        # 39 tests from DESIGN.md Section 10, about 10 s
+python3 bench/q4_answer_speed.py            # Q4 answer speed, 10M and 20M latencies, under 1 min
 python3 bench/q4_answer_speed.py --ci       # the same benchmark on a small workload
-python3 experiments/demo_t15.py /tmp/t15    # the T15 crash and resume demonstration, about 10 min
+python3 experiments/demo_t15.py /tmp/t15    # the T15 crash and resume demonstration, about 2 min
 ```
 
 The tests and the small benchmark run in GitHub Actions on every push to this branch ([.github/workflows/ci-zihad.yml](.github/workflows/ci-zihad.yml)).
@@ -58,6 +64,8 @@ Run the same command again. It deletes any unfinished `.tmp` file, keeps every c
 | `stopped: RUNNER_ACTIVE` | Another process is writing the same output folder | Wait for it. If no such run exists, the process number in `runner.pid` was reused: delete that file and rerun |
 | `stopped: VERSION_CHANGED` | The folder holds results from different code | Use a new `--out` folder, or move the old folder away on purpose |
 
+Diagnosis and recovery are described in full in DESIGN.md Sections 11.2 and 11.3.
+
 ### What is built, reused, simulated or not yet done
 
 | Kind | Items |
@@ -65,7 +73,8 @@ Run the same command again. It deletes any unfinished `.tmp` file, keeps every c
 | Built | `fleetsim/`: data source, partitioner, host builders and digest, coordinator, exact reference, scorer, run controller with protected save and resume; tests; benchmark |
 | Reused | `ddsketch` 3.0.1 (sketch and merge), `numpy` |
 | Simulated | Hosts are objects in one Python process; the network is a function call; failures come from the fault plan in the grid file or the `--fault` option |
-| Not yet built | The Alibaba loader (blocked on the trace download), the slow small host skew case, the full 640 setting grid |
+| Blocked | The Alibaba loader and test T5, because the trace is not downloaded. This is Semester II milestone M1 (DESIGN.md Section 11.9) |
+| Deferred to Semester II | KLL and t digest, my own sketch, a query layer, bursty traffic, hosts as separate processes |
 
 ### Simulator files
 
@@ -74,9 +83,9 @@ Run the same command again. It deletes any unfinished `.tmp` file, keeps every c
 | [run_grid.py](run_grid.py) | Command line entry point |
 | [fleetsim/](fleetsim/) | The simulator package, one module per part of DESIGN.md Figure 4 |
 | [config/](config/) | Grid files |
-| [tests/test_fleetsim.py](tests/test_fleetsim.py) | Tests T1 to T4, T6 to T9 and T15 |
+| [tests/test_fleetsim.py](tests/test_fleetsim.py) | Tests T1 to T4, T6 to T9 and T15 to T17 |
 | [bench/q4_answer_speed.py](bench/q4_answer_speed.py) | Answer speed benchmark against the exact sort baseline |
-| [experiments/](experiments/) | Feasibility experiments, desk check and the T15 demonstration script |
+| [experiments/](experiments/) | Feasibility experiments, desk check, the T15 demonstration, grid summaries, the Figure 9 plot and the KLL side check |
 | [evidence/](evidence/) | Saved output of tests, runs, demonstrations and the CI check |
 
 ## Documents

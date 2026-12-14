@@ -1,0 +1,5 @@
+KLL repeatability side check for DESIGN.md Section 11.5, run on December 14, 2026 in the Linux sandbox
+Two separate processes, same input (0 to 99,999 in order), k = 200:
+datasketches 5.2.0 python 3.13.18: p99 98998.0, 4728 bytes, sha256 018ba70e6aab
+datasketches 5.2.0 python 3.13.18: p99 99003.0, 4728 bytes, sha256 2f358fff9262
+Exact nearest rank p99 of 0..99,999 is 98,999. The two runs give different p99 values and different bytes: the build is randomized, and nothing in this use of the Python package fixes its seed.
