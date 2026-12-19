@@ -6,6 +6,8 @@
 #   ./finals_demo_kit/demo.sh 3          only step 3
 #   NOPAUSE=1 ./finals_demo_kit/demo.sh  no pauses (rehearsal and timing)
 #   PYTHON=.venv/bin/python3 ./finals_demo_kit/demo.sh   pick the Python to use
+#   REPO=~/code/senior-project ./finals_demo_kit/demo.sh run against another checkout,
+#        so the run log shows the zihad-patwary commit as the code version
 #
 # Steps: 1 ordinary example, 2 caller rule, 3 fault cases, 4 crash and resume,
 #        5 saved slow small host result (read only).
@@ -14,7 +16,7 @@
 
 set -u
 KIT="$(cd "$(dirname "$0")" && pwd)"
-REPO="$(cd "$KIT/.." && pwd)"
+REPO="${REPO:-$(cd "$KIT/.." && pwd)}"   # set REPO to record from your zihad-patwary checkout
 SRC="$REPO/finals/src"
 PY="${PYTHON:-python3}"
 OUT="$(mktemp -d /tmp/finals_demo.XXXXXX)"
@@ -38,7 +40,8 @@ if ! "$PY" -c "import ddsketch, numpy" 2>/dev/null; then
   exit 1
 fi
 clear 2>/dev/null || true
-note "Prototype: finals/src   Output folder for this take: $OUT"
+note "Prototype: $SRC"
+note "Output folder for this take: $OUT"
 
 if want 1; then
   bold "Step 1. The ordinary example: Host A 1,000,000 requests, Host B 1,000 requests, 8 KiB per host"
@@ -85,11 +88,11 @@ if want 4; then
   pause
   "$PY" run_grid.py config/ci_grid.json --out "$OUT/crash" --fault kill_before_commit=4
   note "exit code $? (9 means the process died between writing and committing setting 4)"
-  CR="$(ls -d "$OUT"/crash/*/)"
+  CR="$(ls -d "$OUT"/crash/*/ | sed 's#/$##')"
   show "ls parts/   and   ls results.csv"
   pause
   ls -1 "$CR/parts/"
-  ls "$CR/results.csv" 2>&1 | sed 's/^/    /'
+  if [ -f "$CR/results.csv" ]; then echo "results.csv is present (not expected)"; else echo "results.csv: not there, so nothing partial can be read as a result"; fi
   bold "Same command again: resume"
   show "python3 run_grid.py config/ci_grid.json --out $OUT/crash"
   pause

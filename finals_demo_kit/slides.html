@@ -55,6 +55,7 @@
         <li><b>User:</b> the on call engineer who reads a fleet p99 and decides whether to page someone.</li>
         <li><b>Problem:</b> averaging each host's p99 ignores how much traffic each host served. Here it shows 475 ms when the true fleet p99 is 50 ms, a false page.</li>
         <li><b>Core workflow built:</b> hosts send small mergeable summaries (DDSketch); a coordinator checks and merges them and answers the fleet p99 with the hosts and requests it covers.</li>
+        <li><b>Requirement:</b> the answer states its coverage, never counts a host twice, and is within 1 percent of the exact p99 at 8 KiB per host.</li>
         <li><b>Outside the prototype:</b> a real network, the Alibaba trace (blocked), KLL and t digest, a query layer, bursty traffic, any claim of true hyperscale.</li>
       </ul>
     </div>
@@ -134,9 +135,9 @@
     </div>
     <div class="col">
       <ul>
-        <li><b>M0:</b> confirm the grid and benchmark times on my laptop.</li>
-        <li><b>M1 and M2:</b> load one Alibaba file and rerun Q1 and Q5 on real latencies.</li>
-        <li><b>M3 and M4:</b> add KLL, then my own mergeable sketch checked bin for bin against DDSketch.</li>
+        <li><b>M0:</b> rerun on my laptop. Done when the full grid takes under 30 minutes and every answer under 1 second.</li>
+        <li><b>M1 and M2:</b> load one Alibaba file and rerun Q1 and Q5 on real latencies. Done when each is judged pass or fail as in Section 2.</li>
+        <li><b>M3 and M4:</b> add KLL, then my own sketch. Done when KLL passes the same tests and my sketch matches DDSketch bin for bin.</li>
         <li><b>M5 and M6:</b> bursty traffic and a simple query layer.</li>
         <li><b>M9:</b> a decision guide linking every recommendation to result rows.</li>
       </ul>
