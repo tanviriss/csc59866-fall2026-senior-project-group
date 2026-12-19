@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Finals: Approximation First Telemetry</title>
+<!--
+  Presentation cards for the finals video. Open in a browser from this folder
+  (it loads figures from ../assets). Right arrow or space: next. Left arrow: back.
+  F: full screen. Edit the text in place; nothing here is loaded from the web.
+-->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #1b1f24; font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  .slide { display: none; position: absolute; inset: 0; margin: auto; width: 100vw; height: 56.25vw; max-height: 100vh; max-width: 177.78vh;
+           background: #fbfbf8; color: #1d232b; padding: 4.5vh 5vw; flex-direction: column; }
+  .slide.on { display: flex; }
+  h1 { font-size: 5.2vh; margin: 0 0 2.2vh; line-height: 1.15; }
+  h2 { font-size: 4.2vh; margin: 0 0 2vh; color: #24518a; }
+  p, li, td, th { font-size: 2.7vh; line-height: 1.4; }
+  ul { margin: 0.5vh 0; padding-left: 3.2vh; }
+  li { margin: 0.6vh 0; }
+  .sub { font-size: 3vh; color: #4b5563; }
+  .row { display: flex; gap: 3vw; flex: 1; min-height: 0; }
+  .col { flex: 1; min-width: 0; }
+  .fig { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  .fig img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .flow { display: flex; gap: 1.5vw; align-items: stretch; margin: 1vh 0 2.5vh; }
+  .box { flex: 1; border: 2px solid #24518a; border-radius: 1vh; padding: 1.4vh 1.2vw; background: #eef3fa; }
+  .box b { display: block; font-size: 2.6vh; color: #24518a; margin-bottom: 0.6vh; }
+  .box span { font-size: 2.3vh; }
+  .arrow { align-self: center; font-size: 4vh; color: #24518a; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 0.7vh 0.8vw; border-bottom: 1px solid #d6d9de; font-size: 2.25vh; vertical-align: top; }
+  th { background: #eef3fa; }
+  .ok { color: #17663a; font-weight: 600; }
+  .bad { color: #a12b2b; font-weight: 600; }
+  .fill { background: #fff3c4; border: 2px dashed #b88a00; padding: 1vh 1vw; border-radius: 0.8vh; }
+  .foot { position: absolute; right: 2vw; bottom: 1.6vh; font-size: 1.8vh; color: #8a929c; }
+</style>
+</head>
+<body>
+
+<section class="slide on" style="justify-content:center">
+  <h1 style="font-size:6.4vh">Approximation First Telemetry<br>with Mergeable Quantile Summaries</h1>
+  <p class="sub">Zihad Patwary &nbsp;·&nbsp; CSC 59866 Senior Project I &nbsp;·&nbsp; The Finals</p>
+  <p class="sub">Assignment 6 design presentation and prototype demo</p>
+  <p style="margin-top:4vh;color:#6b7280">A slice of NSF award 2544434, Approximation First Telemetry for Hyperscale Networked Systems</p>
+</section>
+
+<section class="slide">
+  <h2>1. The problem and the core workflow</h2>
+  <div class="row">
+    <div class="col">
+      <ul>
+        <li><b>User:</b> the on call engineer who reads a fleet p99 and decides whether to page someone.</li>
+        <li><b>Problem:</b> averaging each host's p99 ignores how much traffic each host served. Here it shows 475 ms when the true fleet p99 is 50 ms, a false page.</li>
+        <li><b>Core workflow built:</b> hosts send small mergeable summaries (DDSketch); a coordinator checks and merges them and answers the fleet p99 with the hosts and requests it covers.</li>
+        <li><b>Outside the prototype:</b> a real network, the Alibaba trace (blocked), KLL and t digest, a query layer, bursty traffic, any claim of true hyperscale.</li>
+      </ul>
+    </div>
+    <div class="col fig"><img src="../assets/fleet_p99_gap.png" alt="Averaging gives 475 ms against an exact 50 ms"></div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>2. Submitted design: seven parts in one Python process</h2>
+  <div class="fig"><img src="../assets/architecture_view.png" alt="Architecture view, DESIGN.md Figure 4"></div>
+  <p style="margin:1vh 0 0">Run controller, data source, partitioner, host builders, coordinator, exact reference, scorer. Hosts are simulated as objects; the network is a function call.</p>
+</section>
+
+<section class="slide">
+  <h2>3. Expected flow, main choices, and how I built the prototype</h2>
+  <div class="flow">
+    <div class="box"><b>Input</b><span>A grid file: hosts, traffic split, memory budget per host, seed, fault plan. Example: 2 hosts, 1,000,000 and 1,000 requests, 8 KiB.</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>Main actions</b><span>Split latencies across hosts. Each host builds a DDSketch within budget. The coordinator runs its checks, merges, and answers with coverage. Score against the exact p99.</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>Expected outcome</b><span>Fleet p99 within 1 percent at 8 KiB, the hosts and requests it covers, the 300 ms page decision, saved safely as results.csv.</span></div>
+  </div>
+  <div class="row">
+    <div class="col">
+      <ul>
+        <li><b>Decision 1:</b> size DDSketch's accuracy to the memory budget, so every budget keeps a real error bound.</li>
+        <li><b>Decision 2:</b> hosts as objects in one process, the shortest path that still tests what a summary can represent.</li>
+        <li><b>Safety rules:</b> identity checks stop a host being counted twice; a partial answer never decides a page; saves are atomic so a crash can resume.</li>
+      </ul>
+    </div>
+    <div class="col">
+      <div class="fill"><b>AI tool:</b> [Zihad: say in your own words which tool you used, what you gave it (DESIGN.md), what you asked it to build, and what you checked yourself.]</div>
+    </div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>4. Live demo: what you will see</h2>
+  <ol style="padding-left:3.4vh">
+    <li><b>Ordinary example.</b> Input: Host A and Host B. Expected: DDSketch about 50 ms, 2 of 2 hosts, no page. Averaging 475 ms, pages.</li>
+    <li><b>Caller rule.</b> Input: Host B's report withheld. Expected: INSUFFICIENT_COVERAGE, never a page decision.</li>
+    <li><b>Adverse cases.</b> Lost reply and resend, a conflicting second report, a dropped host, a late host.</li>
+    <li><b>Killed while saving.</b> Expected: the rerun keeps saved work and its results.csv is byte identical to a clean run.</li>
+  </ol>
+  <p style="margin-top:3vh;color:#4b5563">All runs use the prototype in <code>finals/src</code>, from one command each.</p>
+</section>
+
+<section class="slide">
+  <h2>5. Expected against observed</h2>
+  <table>
+    <tr><th>Case</th><th>Expected from the design</th><th>Observed in the demo</th></tr>
+    <tr><td>Ordinary example, DDSketch</td><td>49.5 to 50.5 ms, 2 of 2 hosts, no page</td><td class="ok">49.90 ms, 2 of 2 hosts, 1,001,000 requests, no page</td></tr>
+    <tr><td>Ordinary example, averaging</td><td>475 ms, a false page</td><td class="bad">475 ms, pages (exact 50 ms does not)</td></tr>
+    <tr><td>Host B withheld</td><td>INSUFFICIENT_COVERAGE</td><td class="ok">INSUFFICIENT_COVERAGE, 1 of 2 hosts</td></tr>
+    <tr><td>Resend after lost reply; conflicting report</td><td>ALREADY_ACCEPTED; DUPLICATE_HOST</td><td class="ok">Same, merged count unchanged</td></tr>
+    <tr><td>Dropped host; late host</td><td>Coverage shows the gap; late report not merged</td><td class="ok">15 of 16, not complete; LATE_AFTER_CLOSE</td></tr>
+    <tr><td>Killed while saving, then rerun</td><td>No partial results file; resume gives identical results</td><td class="ok">4 parts and one .tmp; rerun byte identical</td></tr>
+    <tr><td>One slow small host, 64 hosts (saved run)</td><td>Averaging fails, DDSketch meets Q5</td><td>Averaging 11.9% high, 5 false pages; DDSketch at most 0.99%, none</td></tr>
+  </table>
+  <p style="margin-top:1.4vh"><b>Differences from the design:</b> none in the workflow. Speed targets Q3 and Q4 were met in a Linux sandbox and CI, not yet on my laptop where they are defined.</p>
+</section>
+
+<section class="slide">
+  <h2>5. Across the full grid: 640 settings</h2>
+  <div class="fig"><img src="../assets/full_grid_results.png" alt="DESIGN.md Figure 9, error against memory and averaging by traffic shape"></div>
+  <p style="margin:1vh 0 0">DDSketch stayed inside its error bound in all 2,560 rows and under 1 percent from 8 KiB. Averaging is nearly exact when hosts are alike and badly wrong when one small host is slow.</p>
+</section>
+
+<section class="slide">
+  <h2>6. Limits, main risk, and Semester II</h2>
+  <div class="row">
+    <div class="col">
+      <ul>
+        <li><b>Limits:</b> synthetic lognormal and Pareto data only; hosts are objects, not machines; one slowdown factor; no bursty traffic; at 512 bytes and 2 KiB the bound is 14.3 and 3.6 percent.</li>
+        <li><b>Main risk:</b> no real data result yet, because the Alibaba trace is not downloaded.</li>
+      </ul>
+    </div>
+    <div class="col">
+      <ul>
+        <li><b>M0:</b> confirm the grid and benchmark times on my laptop.</li>
+        <li><b>M1 and M2:</b> load one Alibaba file and rerun Q1 and Q5 on real latencies.</li>
+        <li><b>M3 and M4:</b> add KLL, then my own mergeable sketch checked bin for bin against DDSketch.</li>
+        <li><b>M5 and M6:</b> bursty traffic and a simple query layer.</li>
+        <li><b>M9:</b> a decision guide linking every recommendation to result rows.</li>
+      </ul>
+    </div>
+  </div>
+  <p style="margin-top:2vh"><b>Takeaway:</b> merge summaries, do not average percentiles, and always say how much of the fleet an answer covers.</p>
+</section>
+
+<div class="foot" id="n"></div>
+<script>
+  const s = [...document.querySelectorAll('.slide')]; let i = 0;
+  const show = k => { s[i].classList.remove('on'); i = Math.max(0, Math.min(s.length - 1, k)); s[i].classList.add('on');
+                      document.getElementById('n').textContent = (i + 1) + ' / ' + s.length; };
+  document.addEventListener('keydown', e => {
+    if (['ArrowRight', ' ', 'PageDown'].includes(e.key)) show(i + 1);
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) show(i - 1);
+    if (e.key === 'f') document.documentElement.requestFullscreen();
+  });
+  show(0);
+</script>
+</body>
+</html>
