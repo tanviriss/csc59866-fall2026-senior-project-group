@@ -1,82 +1,107 @@
-"""Local feasibility simulator: SQLite durable jobs, synthetic inference, process workers."""
-import argparse, sqlite3, time, multiprocessing as mp, tempfile, pathlib, platform, sys, json, os
+import argparse, sqlite3, multiprocessing as mp, time, json, os, hashlib
+from pathlib import Path
+ROOT=Path(__file__).resolve().parent
 
 def connect(path):
-    c=sqlite3.connect(path, timeout=30, isolation_level=None)
-    c.execute('PRAGMA busy_timeout=30000')
-    return c
+    return sqlite3.connect(path, timeout=30)
 
-def init(path,n):
-    with connect(path) as c:
-        c.executescript('''PRAGMA journal_mode=WAL;
-        CREATE TABLE jobs(id INTEGER PRIMARY KEY, state TEXT DEFAULT 'pending', owner TEXT);
-        CREATE TABLE results(id INTEGER, model TEXT, prediction TEXT, PRIMARY KEY(id,model));
-        CREATE TABLE attempts(id INTEGER, worker TEXT, outcome TEXT);
-        ''')
-        c.executemany('INSERT INTO jobs(id) VALUES (?)', [(i,) for i in range(1,n+1)])
+def log(msg): print(msg, flush=True)
 
-def worker(path,name,crash=False):
-    c=connect(path)
+def worker(path, name, crash):
+    db=connect(path)
     while True:
-        c.execute('BEGIN IMMEDIATE')
-        row=c.execute("SELECT id FROM jobs WHERE state='pending' ORDER BY id LIMIT 1").fetchone()
-        if not row:
-            c.commit(); break
-        i=row[0]
-        c.execute("UPDATE jobs SET state='claimed',owner=? WHERE id=?",(name,i))
-        old=c.execute("SELECT prediction FROM results WHERE id=? AND model='SIM1'",(i,)).fetchone()
-        c.execute('INSERT INTO attempts VALUES (?,?,?)',(i,name,'reused' if old else 'started'))
-        c.commit()
-        if not old:
-            time.sleep(.02) # simulated inference, not a trained model
-            prediction=json.dumps({'synthetic':True,'value':i%2})
-            c.execute('BEGIN IMMEDIATE')
-            c.execute("INSERT INTO results VALUES (?,'SIM1',?) ON CONFLICT DO NOTHING",(i,prediction))
-            c.execute("UPDATE attempts SET outcome='saved' WHERE id=? AND worker=?",(i,name))
-            c.commit()
-        if crash: os._exit(17) # deliberate process exit after result commit, before simulated ack
-        c.execute("UPDATE jobs SET state='completed' WHERE id=?",(i,))
-    c.close()
+        db.execute('BEGIN IMMEDIATE')
+        job=db.execute("SELECT id, model, path FROM jobs WHERE state='pending' ORDER BY id LIMIT 1").fetchone()
+        if not job:
+            active=db.execute("SELECT count(*) FROM jobs WHERE state='processing'").fetchone()[0]; db.commit()
+            if active: time.sleep(.05); continue
+            return
+        i,m,p=job
+        db.execute("UPDATE jobs SET state='processing', owner=? WHERE id=?",(name,i))
+        a=db.execute("INSERT INTO attempts(image_id,worker,outcome) VALUES(?,?,'started')",(i,name)).lastrowid
+        saved=db.execute('SELECT prediction FROM results WHERE id=? AND model=?',(i,m)).fetchone()
+        db.commit(); log(f'{name}: claimed {i}')
+        if crash=='pre' and i=='IMG-017': os._exit(16)
+        if not saved:
+            try:
+                raw=(ROOT/p).read_bytes()
+                # Validate the bundled PPM sample format, not general image formats.
+                magic,w,h,maxval,*pixels=raw.split()
+                if magic!=b'P3' or int(w)<=0 or int(h)<=0 or int(maxval)!=255 or len(pixels)!=int(w)*int(h)*3 or any(not 0<=int(x)<=255 for x in pixels): raise ValueError()
+            except (OSError,ValueError):
+                with db:
+                    db.execute("UPDATE jobs SET state='failed',error='IMAGE_READ_OR_DECODE_ERROR',owner=NULL WHERE id=?",(i,))
+                    db.execute("UPDATE attempts SET outcome='failed' WHERE attempt_id=?",(a,))
+                log(f'{name}: {i} failed'); continue
+            time.sleep(.15)
+            b=hashlib.sha256(raw).digest()[0]
+            pred=json.dumps(dict(shoulder=bool(b&1),gore_area=bool(b&2),viable=bool(b&4)))
+            with db:
+                db.execute('INSERT OR IGNORE INTO results VALUES(?,?,?)',(i,m,pred))
+                db.execute("UPDATE attempts SET outcome='saved' WHERE attempt_id=?",(a,))
+            log(f'{name}: committed synthetic prediction for {i}')
+            if crash=='post' and i=='IMG-017': log(f'{name}: deliberate exit before simulated acknowledgment'); os._exit(17)
+        with db:
+            db.execute("UPDATE jobs SET state='completed',owner=NULL WHERE id=?",(i,))
+            if saved: db.execute("UPDATE attempts SET outcome='reused' WHERE attempt_id=?",(a,))
+        log(f'{name}: {i} '+('reused saved result' if saved else 'completed'))
 
-def recover(path,name):
-    with connect(path) as c:
-        return c.execute("UPDATE jobs SET state='pending',owner=NULL WHERE state='claimed' AND owner=?",(name,)).rowcount
+def run(path, workers=2, scenario='normal'):
+    start=time.monotonic(); path=Path(path); path.parent.mkdir(parents=True,exist_ok=True)
+    if path.exists(): path.unlink()
+    db=connect(path); db.executescript('''CREATE TABLE jobs(id TEXT PRIMARY KEY,model TEXT,path TEXT,state TEXT,owner TEXT,error TEXT); CREATE TABLE results(id TEXT,model TEXT,prediction TEXT,PRIMARY KEY(id,model)); CREATE TABLE attempts(attempt_id INTEGER PRIMARY KEY,image_id TEXT,worker TEXT,outcome TEXT);''')
+    manifest=json.loads((ROOT/'manifest.json').read_text())
+    with db:
+        for j in manifest:
+            p='samples/invalid.ppm' if scenario=='invalid' and j['id']=='IMG-018' else j['path']
+            db.execute("INSERT INTO jobs VALUES(?,?,?,'pending',NULL,NULL)",(j['id'],'M1',p))
+    # Put the crash target first for a deterministic demonstration.
+    if scenario in ('pre','post'):
+        # worker selection uses lexical order; hold other jobs until W1 claims target
+        with db: db.execute("UPDATE jobs SET state='held' WHERE id!='IMG-017'")
+    ps=[mp.Process(target=worker,args=(str(path),'W1',scenario))]; ps[0].start()
+    if scenario in ('pre','post'):
+        deadline=time.monotonic()+10
+        while time.monotonic()<deadline:
+            if db.execute("SELECT count(*) FROM attempts WHERE image_id='IMG-017'").fetchone()[0]: break
+            time.sleep(.01)
+        with db: db.execute("UPDATE jobs SET state='pending' WHERE state='held'")
+    for n in range(2,workers+1):
+        p=mp.Process(target=worker,args=(str(path),f'W{n}','normal')); p.start(); ps.append(p)
+    recovered=set()
+    while any(p.is_alive() for p in ps) or any(p.exitcode not in (None,0) and n not in recovered for n,p in enumerate(ps)):
+        for n,p in enumerate(ps):
+            if p.exitcode not in (None,0) and n not in recovered:
+                recovered.add(n); log(f'Supervisor: W{n+1} exited ({p.exitcode}); resetting unacknowledged claim')
+                with db:
+                    db.execute("UPDATE attempts SET outcome='interrupted' WHERE worker=? AND outcome='started'",(f'W{n+1}',))
+                    db.execute("UPDATE jobs SET state='pending',owner=NULL WHERE state='processing' AND owner=?",(f'W{n+1}',))
+        time.sleep(.02)
+    for p in ps: p.join()
+    # A survivor normally recovers the job; fallback if all workers already exited.
+    if db.execute("SELECT count(*) FROM jobs WHERE state='pending'").fetchone()[0]:
+        p=mp.Process(target=worker,args=(str(path),'replacement','normal')); p.start(); p.join()
+    elapsed=time.monotonic()-start
+    counts=dict(db.execute('SELECT state,count(*) FROM jobs GROUP BY state'))
+    results=db.execute('SELECT count(*) FROM results').fetchone()[0]
+    log(f'Summary: {counts}; authoritative results={results}; elapsed={elapsed:.3f}s')
+    assert counts.get('completed',0)==(19 if scenario=='invalid' else 20) and results==counts['completed']
+    if scenario in ('pre','post'):
+        attempts=db.execute("SELECT worker,outcome FROM attempts WHERE image_id='IMG-017' ORDER BY attempt_id").fetchall(); log(f'IMG-017 attempts: {attempts}'); assert len(attempts)==2 and attempts[-1][1]==('reused' if scenario=='post' else 'saved')
+    db.close(); return elapsed
 
-def snapshot(path):
-    with connect(path) as c:
-        return {'states':dict(c.execute('SELECT state,count(*) FROM jobs GROUP BY state')), 'results':c.execute('SELECT count(*) FROM results').fetchone()[0], 'attempts':c.execute('SELECT * FROM attempts ORDER BY rowid').fetchall(), 'predictions':c.execute('SELECT * FROM results ORDER BY id').fetchall()}
-
-def run(n,workers,adverse=False):
-    with tempfile.TemporaryDirectory() as d:
-        path=str(pathlib.Path(d)/'jobs.db'); start=time.perf_counter(); init(path,n)
-        if adverse:
-            p=mp.Process(target=worker,args=(path,'W1',True)); p.start(); p.join(10)
-            assert p.exitcode==17, p.exitcode
-            before=snapshot(path); recovery_start=time.perf_counter(); reset=recover(path,'W1')
-            print('crash_exit=',p.exitcode,'before=',json.dumps(before),'reset=',reset)
-            assert reset==1 and before['results']==1 and before['states']=={'claimed':1}
-        ps=[mp.Process(target=worker,args=(path,f'W{i+2}' if adverse else f'W{i+1}')) for i in range(workers)]
-        for p in ps:p.start()
-        for p in ps:
-            p.join(15)
-            if p.is_alive():p.terminate();p.join();raise RuntimeError('worker timeout')
-            assert p.exitcode==0,p.exitcode
-        elapsed=time.perf_counter()-start; after=snapshot(path)
-        assert after['states']=={'completed':n} and after['results']==n
-        if adverse:
-            assert after['predictions']==before['predictions'] and after['attempts']==[(1,'W1','saved'),(1,'W2','reused')]
-            print('recovery_seconds=',round(time.perf_counter()-recovery_start,6))
-        print('workers=',workers,'jobs=',n,'seconds=',round(elapsed,6),'snapshot=',json.dumps(after))
-        return elapsed
+def inspect(path):
+    with connect(path) as db:
+        for row in db.execute('SELECT j.id,j.model,j.state,r.prediction,j.error FROM jobs j LEFT JOIN results r ON j.id=r.id AND j.model=r.model ORDER BY j.id'): print(*row,sep=' | ')
+        print('\nAttempt history:')
+        for row in db.execute('SELECT image_id,worker,outcome FROM attempts ORDER BY attempt_id'): print(*row,sep=' | ')
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(); parser.add_argument('mode',choices=['test','benchmark']); a=parser.parse_args()
-    print('environment:',sys.version,platform.platform(),'cpu_count=',os.cpu_count(),'sqlite=',sqlite3.sqlite_version)
-    if a.mode=='test':
-        run(10,2); run(1,1,True); print('PASS: normal and simulated lost-ack tests')
+    mp.freeze_support(); p=argparse.ArgumentParser(); p.add_argument('command',choices=['run','inspect','test','benchmark']); p.add_argument('--workers',type=int,choices=[1,2],default=2); p.add_argument('--scenario',choices=['normal','pre','post','invalid'],default='normal'); p.add_argument('--db',default='demo.sqlite'); a=p.parse_args()
+    if a.command=='run': run(a.db,a.workers,a.scenario)
+    elif a.command=='inspect': inspect(a.db)
+    elif a.command=='test':
+        for s in ['normal','pre','post','invalid']: run(a.db,2,s)
+        print('All four scenarios passed')
     else:
-        import statistics
-        times={1:[],2:[]}
-        for order in [(1,2),(2,1),(1,2)]:
-            for w in order:times[w].append(run(20,w))
-        print('summary_seconds=',json.dumps({w:{'runs':v,'median':statistics.median(v),'jobs_per_second':20/statistics.median(v)} for w,v in times.items()}))
+        t1=run(a.db,1); t2=run(a.db,2); print(f'Synthetic speedup: {t1/t2:.2f}x')
