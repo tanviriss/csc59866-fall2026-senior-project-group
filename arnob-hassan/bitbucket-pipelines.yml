@@ -1,0 +1,7 @@
+image: python:3.13
+pipelines:
+  default:
+    - step:
+        name: Local prototype checks
+        script:
+          - sh ci.sh

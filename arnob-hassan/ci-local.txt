@@ -1,0 +1,7 @@
+environment: 3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0] Linux-6.18.64-x86_64-with-glibc2.41 cpu_count= 5 sqlite= 3.46.1
+workers= 2 jobs= 10 seconds= 0.136673 snapshot= {"states": {"completed": 10}, "results": 10, "attempts": [[1, "W1", "saved"], [2, "W2", "saved"], [3, "W1", "saved"], [4, "W2", "saved"], [5, "W1", "saved"], [6, "W2", "saved"], [7, "W1", "saved"], [8, "W2", "saved"], [9, "W1", "saved"], [10, "W2", "saved"]], "predictions": [[1, "SIM1", "{\"synthetic\": true, \"value\": 1}"], [2, "SIM1", "{\"synthetic\": true, \"value\": 0}"], [3, "SIM1", "{\"synthetic\": true, \"value\": 1}"], [4, "SIM1", "{\"synthetic\": true, \"value\": 0}"], [5, "SIM1", "{\"synthetic\": true, \"value\": 1}"], [6, "SIM1", "{\"synthetic\": true, \"value\": 0}"], [7, "SIM1", "{\"synthetic\": true, \"value\": 1}"], [8, "SIM1", "{\"synthetic\": true, \"value\": 0}"], [9, "SIM1", "{\"synthetic\": true, \"value\": 1}"], [10, "SIM1", "{\"synthetic\": true, \"value\": 0}"]]}
+crash_exit= 17 before= {"states": {"claimed": 1}, "results": 1, "attempts": [[1, "W1", "saved"]], "predictions": [[1, "SIM1", "{\"synthetic\": true, \"value\": 1}"]]} reset= 1
+recovery_seconds= 0.008143
+workers= 1 jobs= 1 seconds= 0.040209 snapshot= {"states": {"completed": 1}, "results": 1, "attempts": [[1, "W1", "saved"], [1, "W2", "reused"]], "predictions": [[1, "SIM1", "{\"synthetic\": true, \"value\": 1}"]]}
+PASS: normal and simulated lost-ack tests
+exit=0
