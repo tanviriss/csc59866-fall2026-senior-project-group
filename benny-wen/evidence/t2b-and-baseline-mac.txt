@@ -1,0 +1,49 @@
+seed 2026, limit 1.0 s, 100 sequences, elapsed 110 s
+T2B: runs with exactly one status word: 100 of 100
+T2B: runs where history rows != fake calls: 0 of 100
+T2B: runs where C said in sync but the last two fake results were not both 0: 0 of 100
+Measurement 1 (status differs from reference): approach C 0 of 100, approach B 43 of 100
+Approach B said in sync when the first two results were not both 0: 16 of 100
+  B differs, run 0: 0 1 hang hang 0 0 got in sync reference unknown
+  B differs, run 5: 1 2 hang 0 1 0 got unknown reference drifted
+  B differs, run 7: hang 1 0 1 1 2 got unknown reference drifted
+  B differs, run 9: 0 2 hang hang 2 2 got in sync reference unknown
+  B differs, run 10: hang 1 2 hang 2 hang got unknown reference drifted
+  B differs, run 11: hang 0 hang 0 0 0 got unknown reference in sync
+  B differs, run 12: hang 0 hang 2 2 0 got unknown reference drifted
+  B differs, run 14: 1 hang 2 1 hang hang got unknown reference drifted
+  B differs, run 18: hang 2 2 hang 0 1 got unknown reference drifted
+  B differs, run 19: 1 2 0 2 hang 1 got unknown reference drifted
+  B differs, run 23: hang 0 hang 0 0 0 got unknown reference in sync
+  B differs, run 25: 0 1 hang hang 2 0 got in sync reference unknown
+  B differs, run 31: hang 2 1 1 2 1 got unknown reference drifted
+  B differs, run 32: 0 2 2 hang hang 0 got in sync reference unknown
+  B differs, run 33: 0 hang hang 0 2 hang got in sync reference unknown
+  B differs, run 34: 1 2 hang 0 0 hang got unknown reference drifted
+  B differs, run 36: 0 2 0 2 0 0 got in sync reference unknown
+  B differs, run 37: hang 0 hang 0 0 0 got unknown reference in sync
+  B differs, run 41: 1 hang 2 2 0 hang got unknown reference drifted
+  B differs, run 42: hang 1 0 0 0 0 got unknown reference in sync
+  B differs, run 43: 0 2 1 2 hang 0 got in sync reference unknown
+  B differs, run 44: 0 1 0 1 hang hang got in sync reference unknown
+  B differs, run 45: hang 0 0 hang 1 hang got unknown reference in sync
+  B differs, run 47: hang 0 0 1 0 2 got unknown reference in sync
+  B differs, run 50: 1 0 1 1 0 0 got unknown reference in sync
+  B differs, run 54: 0 2 1 hang 0 hang got in sync reference unknown
+  B differs, run 59: hang 0 0 0 hang 0 got unknown reference in sync
+  B differs, run 65: 1 hang 2 2 1 1 got unknown reference drifted
+  B differs, run 69: 0 2 1 0 hang 1 got in sync reference unknown
+  B differs, run 70: 1 0 1 1 2 2 got unknown reference drifted
+  B differs, run 71: hang 2 hang 1 0 0 got unknown reference drifted
+  B differs, run 74: hang 1 0 0 0 hang got unknown reference in sync
+  B differs, run 75: 0 hang 1 hang 0 2 got in sync reference unknown
+  B differs, run 78: 1 0 hang 0 0 1 got unknown reference in sync
+  B differs, run 81: hang 0 hang 0 0 1 got unknown reference in sync
+  B differs, run 82: hang 0 0 0 0 hang got unknown reference in sync
+  B differs, run 83: 0 1 0 1 1 0 got in sync reference unknown
+  B differs, run 84: hang 0 hang hang 0 0 got unknown reference in sync
+  B differs, run 85: 0 1 2 0 0 2 got in sync reference drifted
+  B differs, run 92: 1 1 2 hang 2 0 got unknown reference drifted
+  B differs, run 93: 0 2 hang 0 2 1 got in sync reference unknown
+  B differs, run 94: 1 0 1 1 2 1 got unknown reference drifted
+  B differs, run 95: 0 hang 1 0 1 0 got in sync reference unknown

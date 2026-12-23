@@ -1,0 +1,30 @@
+date: 2026-12-07T05:16:23Z  terraform: Terraform v1.17.2  python: Python 3.9.6
+== (c) state checksum before the first run: 49746569c4f3e358
+== (a) no change
+Status: in sync
+Reason: Two checks in a row agreed. This does not prove the readings were fresh.
+Checks run: 2
+Last good check: 2026-12-07 05:16:26 UTC (just now), no changes against the saved state
+Terraform program: /Users/user_admin/Downloads/terraform_1.17.2_darwin_arm64/terraform (not the default)
+tool exit code: 0
+== (b) delete demo.txt
+Status: drifted
+Reason: Terraform reported changes.
+Checks run: 1
+Last good check: 2026-12-07 05:16:26 UTC (just now), changes present against the saved state
+Terraform program: /Users/user_admin/Downloads/terraform_1.17.2_darwin_arm64/terraform (not the default)
+tool exit code: 10
+== (c) state checksum after the runs above: 49746569c4f3e358
+== (d) change the contents of demo.txt by hand
+Status: drifted
+Reason: Terraform reported changes.
+Checks run: 1
+Last good check: 2026-12-07 05:16:27 UTC (just now), changes present against the saved state
+Terraform program: /Users/user_admin/Downloads/terraform_1.17.2_darwin_arm64/terraform (not the default)
+tool exit code: 10
+== commands driftcheck is allowed to run are only: plan -refresh-only -detailed-exitcode -input=false
+== saved rows
+(1, '54acffd0', 1, '2026-12-07T05:16:26Z', 0, 'no_changes', None)
+(2, '54acffd0', 2, '2026-12-07T05:16:26Z', 0, 'no_changes', None)
+(3, '7da94148', 1, '2026-12-07T05:16:26Z', 2, 'changes_present', None)
+(4, '4c312a72', 1, '2026-12-07T05:16:27Z', 2, 'changes_present', None)
