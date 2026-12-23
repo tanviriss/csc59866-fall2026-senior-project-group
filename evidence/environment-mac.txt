@@ -1,7 +1,0 @@
-date: 2026-12-07T05:14:22Z
-macOS: 26.6
-chip: Apple M2 (arm64)
-python: Python 3.9.6
-sqlite: 3.51.0
-power: Now drawing from 'Battery Power'
-terraform: Terraform v1.17.2

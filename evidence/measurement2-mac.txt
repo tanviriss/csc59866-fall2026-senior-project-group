@@ -1,5 +1,0 @@
-B (one check) seconds: 0.18 0.19 0.18 0.18 0.19 0.18 0.18 0.18 0.18 0.18
-   min 0.18  median 0.18  max 0.19
-C (driftcheck) seconds: 0.36 0.36 0.36 0.37 0.36 0.36 0.37 0.36 0.37 0.37
-   min 0.36  median 0.36  max 0.37
-runs that did not end in sync (kept): none
