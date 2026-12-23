@@ -1,0 +1,55 @@
+python 3.13.18 numpy 2.5.5 ddsketch 3.0.1
+== Part 1: coordinator outcomes ==
+Host A bytes 752 digest 312c07e9e5c0
+Host B bytes 1776 digest c7b6023ff119
+Host B other content digest feac11a7cc54
+submit A attempt 1                      -> ACCEPTED
+submit B attempt 1                      -> ACCEPTED
+submit B attempt 2, identical resend    -> ALREADY_ACCEPTED
+submit B attempt 3, different content   -> DUPLICATE_HOST
+answer p99 after close: {'estimate_ms': 49.9, 'hosts_covered': 2, 'hosts_expected': 2, 'requests_covered': 1001000, 'missing_hosts': [], 'complete': True, 'status': 'CLOSED', 'late_hosts': [], 'rejected': [(1, 'DUPLICATE_HOST')]}
+late B: LATE_AFTER_CLOSE -> {'estimate_ms': 49.9, 'hosts_covered': 1, 'hosts_expected': 2, 'requests_covered': 1000000, 'missing_hosts': [1], 'complete': False, 'status': 'CLOSED', 'late_hosts': [1], 'rejected': []}
+C2 example: ACCEPTED ACCEPTED ALREADY_ACCEPTED -> {'estimate_ms': 10.07, 'requests_covered': 1000}
+C2 example without the check (B merged twice): p99 198.37 count 1100
+count changed, digest not: DIGEST_MISMATCH
+count and digest changed: COUNT_MISMATCH
+== Part 2: protected save and resume, toy grid of 8 settings ==
+uninterrupted run:
+  setting 0 b018607924 committed
+  setting 1 d0a9c038c2 committed
+  setting 2 6d66eb3bf7 committed
+  setting 3 559d16c3be committed
+  setting 4 1e1518549e committed
+  setting 5 022c7ce8da committed
+  setting 6 3cbb66b3fa committed
+  setting 7 eb54521b3e committed
+run killed after writing setting 5 but before committing it:
+  setting 0 b018607924 committed
+  setting 1 d0a9c038c2 committed
+  setting 2 6d66eb3bf7 committed
+  setting 3 559d16c3be committed
+  setting 4 1e1518549e committed
+  exit code 9
+  files left: ['022c7ce8da.csv.tmp', '1e1518549e.csv', '559d16c3be.csv', '6d66eb3bf7.csv', 'b018607924.csv', 'd0a9c038c2.csv']
+resume:
+  discarded unfinished 022c7ce8da.csv.tmp
+  setting 0 b018607924 skipped, already committed
+  setting 1 d0a9c038c2 skipped, already committed
+  setting 2 6d66eb3bf7 skipped, already committed
+  setting 3 559d16c3be skipped, already committed
+  setting 4 1e1518549e skipped, already committed
+  setting 5 022c7ce8da committed
+  setting 6 3cbb66b3fa committed
+  setting 7 eb54521b3e committed
+data rows 16 unique keys 16 byte identical to uninterrupted: True
+damage one committed part (delete its last row), then rerun:
+  invalid part 3cbb66b3fa.csv set aside and recomputed
+  setting 0 b018607924 skipped, already committed
+  setting 1 d0a9c038c2 skipped, already committed
+  setting 2 6d66eb3bf7 skipped, already committed
+  setting 3 559d16c3be skipped, already committed
+  setting 4 1e1518549e skipped, already committed
+  setting 5 022c7ce8da skipped, already committed
+  setting 6 3cbb66b3fa committed
+  setting 7 eb54521b3e skipped, already committed
+byte identical to uninterrupted after the repair: True

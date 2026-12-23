@@ -1,0 +1,7 @@
+Threshold grid, Assignment 5 builder against Assignment 6 builder (DESIGN.md Section 10.13)
+Assignment 5 results.csv: 300 rows, code_version ['303fe4ec6548']
+Assignment 6 results.csv: 300 rows, code_version ['aa7512697d7c']
+rows that differ in any column other than code_version: 0 of 300
+identical apart from code_version: True
+seconds per setting, sum over 25 settings: Assignment 5 152.9 s (mean 6.12), Assignment 6 32.1 s (mean 1.28), speedup 4.8 times
+Same Linux sandbox type: 2 virtual CPUs, Intel Xeon, Python 3.13.18, numpy 2.5.5, ddsketch 3.0.1

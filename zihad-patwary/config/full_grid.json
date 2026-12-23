@@ -1,0 +1,9 @@
+{
+  "name": "full synthetic grid (T10 to T12, Q1 to Q3): 640 settings",
+  "base": {"dataset": "synthetic", "N": 10000000},
+  "vary": [["dist", ["lognormal", "pareto"]],
+           ["skew", [0, 1, 2, "slow_small"]],
+           ["H", [4, 16, 64, 256]],
+           ["budget_bytes", [512, 2048, 8192, 32768]],
+           ["seed", [1, 2, 3, 4, 5]]]
+}

@@ -1,0 +1,43 @@
+commit 303fe4ec6548578f67174cd37e6291fe6e2807a7
+command: python3 experiments/demo_t15.py /tmp/t15
+Sun Dec  6 21:00:23 EST 2026
+== A: uninterrupted run ==
+  exit code 0, 153 s, log counts {'discarded': 0, 'skipped': 0, 'newly committed': 25, 'invalid part': 0, 'FINISHED': 1}
+
+== B: --fault kill_before_commit=12 ==
+  exit code 9 after 86 s (9 is the hook's exit)
+  parts/: 12 committed .csv files; other files: ['9518908f2a.csv.tmp']
+  every committed part has 12 rows: yes
+  results.csv present: False
+  runner.pid present: True
+  last run_log line: 2026-12-06T21:04:22   9518908f2a sample: ACCEPTED 64
+
+== C: real SIGKILL during setting 12 ==
+  sent SIGKILL 5.8 s after setting 11 committed
+  exit status -9 (negative 9 means killed by SIGKILL)
+  parts/: 13 committed .csv files; other files: none
+  every committed part has 12 rows: yes
+  results.csv present: False
+  runner.pid present: True
+  last run_log line: 2026-12-06T21:05:43 setting 12 9518908f2a committed (5.8 s)
+
+== rerun B with the same command ==
+  exit code 0, 80 s, log counts {'discarded': 1, 'skipped': 12, 'newly committed': 25, 'invalid part': 0, 'FINISHED': 1}
+
+== rerun C with the same command ==
+  exit code 0, 74 s, log counts {'discarded': 0, 'skipped': 13, 'newly committed': 25, 'invalid part': 0, 'FINISHED': 1}
+
+== compare ==
+  A vs B: byte identical True; cmp exit code 0 
+  A vs C: byte identical True; cmp exit code 0 
+  A: 300 data rows, 300 distinct (setting_key, method, q), 25 part files
+  B: 300 data rows, 300 distinct (setting_key, method, q), 25 part files
+  C: 300 data rows, 300 distinct (setting_key, method, q), 25 part files
+
+== rerun the finished folder A ==
+  exit code 0; skipped lines in this rerun: 25; newly committed: 0; results.csv unchanged: True
+
+== negative case: delete the last row of one committed part in B, rerun ==
+  damaged 5bf7363728.csv: 11 data rows left
+  exit code 0; log: 2026-12-06T21:08:17 invalid part 5bf7363728.csv, set aside and recomputed
+  A vs B byte identical after repair: True

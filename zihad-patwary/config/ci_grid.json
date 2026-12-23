@@ -1,0 +1,5 @@
+{
+  "name": "small grid for CI and T4/T15 tests: 2 host counts x 2 budgets x 2 seeds",
+  "base": {"dataset": "synthetic", "dist": "lognormal", "N": 20000, "skew": 1},
+  "vary": [["H", [4, 16]], ["budget_bytes", [2048, 8192]], ["seed", [1, 2]]]
+}

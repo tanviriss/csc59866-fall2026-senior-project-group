@@ -1,0 +1,49 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /home/claude/venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/claude/csc59866-fall2026-senior-project-group
+configfile: pytest.ini
+testpaths: tests
+collecting ... collected 39 items
+
+tests/test_fleetsim.py::test_T1_partition_counts_and_shares PASSED       [  2%]
+tests/test_fleetsim.py::test_T2_summaries_within_budget[512] PASSED      [  5%]
+tests/test_fleetsim.py::test_T2_summaries_within_budget[2048] PASSED     [  7%]
+tests/test_fleetsim.py::test_T2_summaries_within_budget[8192] PASSED     [ 10%]
+tests/test_fleetsim.py::test_T2_summaries_within_budget[32768] PASSED    [ 12%]
+tests/test_fleetsim.py::test_T2_decision1_alpha_per_budget PASSED        [ 15%]
+tests/test_fleetsim.py::test_T2_digests_match_assignment4_desk_check PASSED [ 17%]
+tests/test_fleetsim.py::test_exact_reference_conventions PASSED          [ 20%]
+tests/test_fleetsim.py::test_T3_ordinary_example_end_to_end PASSED       [ 23%]
+tests/test_fleetsim.py::test_T4_small_grid_rows_and_rerun PASSED         [ 25%]
+tests/test_fleetsim.py::test_T6_merge_order_and_grouping[2048] PASSED    [ 28%]
+tests/test_fleetsim.py::test_T6_merge_order_and_grouping[8192] PASSED    [ 30%]
+tests/test_fleetsim.py::test_T6_merge_order_and_grouping[None] PASSED    [ 33%]
+tests/test_fleetsim.py::test_T7_case1_resend_and_conflict PASSED         [ 35%]
+tests/test_fleetsim.py::test_T7_case2_count_and_p99 PASSED               [ 38%]
+tests/test_fleetsim.py::test_T7_sensitivity_check_detects_the_defect PASSED [ 41%]
+tests/test_fleetsim.py::test_T8_dropped_host_is_labeled PASSED           [ 43%]
+tests/test_fleetsim.py::test_T8_late_host_listed_not_merged PASSED       [ 46%]
+tests/test_fleetsim.py::test_T8_no_summaries_and_bad_quantile PASSED     [ 48%]
+tests/test_fleetsim.py::test_contract_rejections_leave_state_unchanged PASSED [ 51%]
+tests/test_fleetsim.py::test_contract_budget_exceeded PASSED             [ 53%]
+tests/test_fleetsim.py::test_T9_bound_on_100_random_streams PASSED       [ 56%]
+tests/test_fleetsim.py::test_T15_kill_hook_then_resume_is_identical PASSED [ 58%]
+tests/test_fleetsim.py::test_T15_real_sigkill_then_resume_is_identical PASSED [ 61%]
+tests/test_fleetsim.py::test_T15_negative_version_changed_writes_nothing PASSED [ 64%]
+tests/test_fleetsim.py::test_T15_negative_damaged_part_is_recomputed PASSED [ 66%]
+tests/test_fleetsim.py::test_T15_negative_second_runner_is_refused PASSED [ 69%]
+tests/test_fleetsim.py::test_T16_fast_builder_matches_one_by_one[lognormal-512] PASSED [ 71%]
+tests/test_fleetsim.py::test_T16_fast_builder_matches_one_by_one[lognormal-2048] PASSED [ 74%]
+tests/test_fleetsim.py::test_T16_fast_builder_matches_one_by_one[lognormal-8192] PASSED [ 76%]
+tests/test_fleetsim.py::test_T16_fast_builder_matches_one_by_one[lognormal-32768] PASSED [ 79%]
+tests/test_fleetsim.py::test_T16_fast_builder_matches_one_by_one[lognormal-None] PASSED [ 82%]
+tests/test_fleetsim.py::test_T16_fast_builder_matches_one_by_one[pareto-512] PASSED [ 84%]
+tests/test_fleetsim.py::test_T16_fast_builder_matches_one_by_one[pareto-2048] PASSED [ 87%]
+tests/test_fleetsim.py::test_T16_fast_builder_matches_one_by_one[pareto-8192] PASSED [ 89%]
+tests/test_fleetsim.py::test_T16_fast_builder_matches_one_by_one[pareto-32768] PASSED [ 92%]
+tests/test_fleetsim.py::test_T16_fast_builder_matches_one_by_one[pareto-None] PASSED [ 94%]
+tests/test_fleetsim.py::test_T17_slow_small_partition PASSED             [ 97%]
+tests/test_fleetsim.py::test_T17_slow_small_host_breaks_averaging_not_ddsketch PASSED [100%]
+
+============================== 39 passed in 7.86s ==============================

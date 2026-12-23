@@ -1,0 +1,17 @@
+commit 303fe4ec6548578f67174cd37e6291fe6e2807a7
+command: python3 bench/q4_answer_speed.py --out evidence/a5_q4_answer_speed.csv
+Sun Dec  6 20:59:52 EST 2026
+CPU(s):                                  2
+Model name:                              Intel(R) Xeon(R) Processor @ 2.10GHz
+               total        used        free      shared  buff/cache   available
+Mem:               7           0           7           0           0           7
+python 3.13.18 numpy 2.5.5 ddsketch 3.0.1 on Linux x86_64 x86_64
+workload: lognormal seed 1, 256 hosts, skew 1, 32768 bytes per host (alpha 0.01, cap 2048), q 0.99; 1 warm up run discarded, 10 timed runs
+ 10,000,000 latencies: coordinator median 0.099 s, max 0.115 s | exact sort median 0.150 s, max 0.159 s | host builds 4.7 s (not timed) | largest host 489 bins | p99 206.46 ms vs exact 204.64 ms (0.89 %)
+ 20,000,000 latencies: coordinator median 0.117 s, max 0.152 s | exact sort median 0.334 s, max 0.352 s | host builds 8.4 s (not timed) | largest host 527 bins | p99 206.46 ms vs exact 204.51 ms (0.96 %)
+Q4 target (every run under 1 s): 20 of 20 runs under 1 s; failed runs: 0
+
+real	0m23.860s
+user	0m22.287s
+sys	0m1.392s
+exit code 0

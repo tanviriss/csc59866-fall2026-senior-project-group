@@ -1,0 +1,27 @@
+evidence/a6_slow_small_threshold/results.csv: 75 rows at q 0.99 (25 settings x 3 methods)
+
+p99 estimates in ms by exact target and seed 1 to 5, and page decision flips
+  exact 240 ms  ddsketch       [242.29, 242.29, 242.29, 242.29, 242.29]  flips 0
+  exact 240 ms  sample         [239.65, 238.82, 237.98, 242.86, 240.29]  flips 0
+  exact 240 ms  local_p99_avg  [268.57, 267.42, 269.28, 268.68, 267.04]  flips 0
+  exact 295 ms  ddsketch       [295.93, 295.93, 295.93, 295.93, 295.93]  flips 0
+  exact 295 ms  sample         [294.57, 293.55, 292.52, 298.51, 295.36]  flips 0
+  exact 295 ms  local_p99_avg  [330.12, 328.70, 330.99, 330.25, 328.24]  flips 5
+  exact 300 ms  ddsketch       [301.91, 301.91, 301.91, 301.91, 301.91]  flips 5
+  exact 300 ms  sample         [299.56, 298.53, 297.48, 303.57, 300.36]  flips 2
+  exact 300 ms  local_p99_avg  [335.71, 334.27, 336.60, 335.85, 333.80]  flips 5
+  exact 305 ms  ddsketch       [308.01, 308.01, 308.01, 308.01, 308.01]  flips 0
+  exact 305 ms  sample         [304.56, 303.51, 302.44, 308.63, 305.37]  flips 0
+  exact 305 ms  local_p99_avg  [341.31, 339.84, 342.21, 341.45, 339.36]  flips 0
+  exact 360 ms  ddsketch       [361.46, 361.46, 361.46, 361.46, 361.46]  flips 0
+  exact 360 ms  sample         [359.48, 358.24, 356.98, 364.28, 360.44]  flips 0
+  exact 360 ms  local_p99_avg  [402.86, 401.13, 403.92, 403.02, 400.56]  flips 0
+
+per method over all 25 settings
+  ddsketch       p99 error median 0.638 %, max 0.988 %; flips outside 297 to 303 ms: 0; inside: 5; summary bytes total 452,224 to 464,864 (0.58 % of 80,000,000); within_bound true 25, false 0
+  sample         p99 error median 0.490 %, max 1.190 %; flips outside 297 to 303 ms: 0; inside: 2; summary bytes total 524,288 to 524,288 (0.66 % of 80,000,000); within_bound true 0, false 0
+  local_p99_avg  p99 error median 11.904 %, max 12.201 %; flips outside 297 to 303 ms: 5; inside: 5; summary bytes total 512 to 512 (0.00 % of 80,000,000); within_bound true 0, false 0
+
+ddsketch rows at all four quantiles: 100; bound_applies true 100; within_bound true 100, false 0
+
+row statuses in the whole file: ['OK']

@@ -1,0 +1,5 @@
+2026-12-06T20:51:32 STARTED grid 093d77d94f (ordinary_example.json, 1 settings) code 303fe4ec6548 python 3.13.18 numpy 2.5.5 ddsketch 3.0.1 on Linux x86_64
+2026-12-06T20:51:33   d7bf81687f ddsketch: ACCEPTED 2
+2026-12-06T20:51:33   d7bf81687f sample: ACCEPTED 2
+2026-12-06T20:51:33 setting 0 d7bf81687f committed (0.5 s)
+2026-12-06T20:51:33 FINISHED 12 rows from 1 parts
